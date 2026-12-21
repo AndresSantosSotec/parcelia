@@ -5,8 +5,8 @@ import * as FileSystem from 'expo-file-system'
 import * as Sharing from 'expo-sharing'
 import { StatusBar } from 'expo-status-bar'
 
-const APP_URL = 'https://kottaninmobiliaria.stockgenius-sotecpro.com/'
-const APP_NOMBRE = 'Kottan'
+const APP_URL = 'https://publivela.stockgenius-sotecpro.com/dashboard'
+const APP_NOMBRE = 'Publivela'
 
 export default function App() {
   const web = useRef<WebView>(null)

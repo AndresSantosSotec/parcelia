@@ -23,6 +23,7 @@ import { api } from '@/lib/api'
 import { toast } from 'sonner'
 import { MoneyDisplay } from '@/components/MoneyDisplay'
 import { format } from 'date-fns'
+import { DataTablePagination } from '@/components/ui/DataTablePagination'
 
 interface PrendaCompra {
     id: number
@@ -44,6 +45,8 @@ export function InventarioCompras() {
     const [busqueda, setBusqueda] = useState('')
     const [categoriaFiltro, setCategoriaFiltro] = useState<string>('todas')
     const [categorias, setCategorias] = useState<string[]>([])
+    const [pagina, setPagina] = useState(1)
+    const [porPagina, setPorPagina] = useState(10)
 
     useEffect(() => {
         cargarInventario()
@@ -100,6 +103,12 @@ export function InventarioCompras() {
         
         return matchBusqueda && matchCategoria
     })
+
+    useEffect(() => {
+        setPagina(1)
+    }, [busqueda, categoriaFiltro])
+
+    const prendasPaginadas = prendasFiltradas.slice((pagina - 1) * porPagina, pagina * porPagina)
 
     if (loading) {
         return (
@@ -224,7 +233,7 @@ export function InventarioCompras() {
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {prendasFiltradas.map((prenda) => {
+                                {prendasPaginadas.map((prenda) => {
                                     const dias = diasEnInventario(prenda.fecha_ingreso)
                                     const margen = calcularMargen(prenda.avaluo || 0, prenda.precio_venta)
                                     
@@ -284,6 +293,17 @@ export function InventarioCompras() {
                             </TableBody>
                         </Table>
                     </div>
+
+                    <DataTablePagination
+                        totalRegistros={prendasFiltradas.length}
+                        paginaActual={pagina}
+                        registrosPorPagina={porPagina}
+                        onCambiarPagina={setPagina}
+                        onCambiarRegistrosPorPagina={(valor) => {
+                            setPorPagina(Number(valor))
+                            setPagina(1)
+                        }}
+                    />
 
                     {prendasFiltradas.length === 0 && (
                         <div className="text-center py-8">

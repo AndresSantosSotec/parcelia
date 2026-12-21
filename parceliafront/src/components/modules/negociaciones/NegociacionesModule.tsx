@@ -7,6 +7,8 @@ import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { DataTablePagination } from '@/components/ui/DataTablePagination'
 import { usePermissions } from '@/hooks/use-permissions'
 import { AvisoCaja, useCajaOperable } from '@/components/shared/AvisoCaja'
 import { Plus, Handshake, Calculator, Receipt, User, Package, Calendar, CurrencyDollar, CheckCircle, Clock, ArrowRight, Eye, ShieldCheck, Wallet, Printer, FileText, XCircle, DownloadSimple, WarningCircle, MagnifyingGlass, ArrowUp, ArrowDown, CaretDown, Funnel } from '@phosphor-icons/react'
@@ -244,6 +246,9 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
   const [ventasHasta, setVentasHasta] = useState('')
   const [filtroTipoVenta, setFiltroTipoVenta] = useState<'' | 'contado' | 'credito' | 'reserva' | 'rescindida'>('')
   const [filtroEstadoVenta, setFiltroEstadoVenta] = useState<string>('')
+  const [filtroFincaTabla, setFiltroFincaTabla] = useState<string>('')
+  const [filtroFechaDesdeTabla, setFiltroFechaDesdeTabla] = useState('')
+  const [filtroFechaHastaTabla, setFiltroFechaHastaTabla] = useState('')
   const [busquedaContrato, setBusquedaContrato] = useState('')
   const [ordenContratos, setOrdenContratos] = useState<'recientes' | 'primeras' | 'cliente' | 'saldo' | 'precio'>('recientes')
   const [totalVentas, setTotalVentas] = useState<{
@@ -258,6 +263,8 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
     contado: { contratos: number; monto: number }
     credito: { contratos: number; monto: number }
   } | null>(null)
+  const [paginaActual, setPaginaActual] = useState(1)
+  const [registrosPorPagina, setRegistrosPorPagina] = useState(10)
 
   // Simulación en Vivo
   const [simulacion, setSimulacion] = useState<SimuladorResponse | null>(null)
@@ -284,7 +291,7 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
     try {
       const [resNeg, resLotes, resCli, resMora, resTasas] = await Promise.all([
         negociacionService.getAll({
-          per_page: 250,
+          per_page: 'all',
           busqueda: busquedaExtra !== undefined ? busquedaExtra : undefined,
         }),
         loteService.getDisponibles(),
@@ -420,6 +427,38 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
     [negociaciones]
   )
 
+  const fincasEnContratos = useMemo(() => {
+    const set = new Set<string>()
+    for (const n of negociaciones) {
+      const finca = n.lote?.parcela?.finca?.nombre?.trim()
+      if (finca) set.add(finca)
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'))
+  }, [negociaciones])
+
+  const hayFiltrosTabla = Boolean(
+    busquedaContrato.trim() ||
+    filtroTipoVenta ||
+    filtroEstadoVenta ||
+    filtroFincaTabla ||
+    filtroFechaDesdeTabla ||
+    filtroFechaHastaTabla
+  )
+
+  const limpiarFiltrosTabla = () => {
+    setBusquedaContrato('')
+    setFiltroTipoVenta('')
+    setFiltroEstadoVenta('')
+    setFiltroFincaTabla('')
+    setFiltroFechaDesdeTabla('')
+    setFiltroFechaHastaTabla('')
+    setPaginaActual(1)
+  }
+
+  useEffect(() => {
+    setPaginaActual(1)
+  }, [busquedaContrato, filtroTipoVenta, filtroEstadoVenta, filtroFincaTabla, filtroFechaDesdeTabla, filtroFechaHastaTabla, ordenContratos])
+
   const negociacionesFiltradas = useMemo(() => {
     let lista = [...negociaciones]
 
@@ -438,6 +477,24 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
       lista = lista.filter((n) => n.estado === filtroEstadoVenta)
     }
 
+    if (filtroFincaTabla) {
+      lista = lista.filter((n) => (n.lote?.parcela?.finca?.nombre?.trim() || '') === filtroFincaTabla)
+    }
+
+    if (filtroFechaDesdeTabla) {
+      lista = lista.filter((n) => {
+        const f = String(n.fecha_negociacion || '').slice(0, 10)
+        return Boolean(f && f >= filtroFechaDesdeTabla)
+      })
+    }
+
+    if (filtroFechaHastaTabla) {
+      lista = lista.filter((n) => {
+        const f = String(n.fecha_negociacion || '').slice(0, 10)
+        return Boolean(f && f <= filtroFechaHastaTabla)
+      })
+    }
+
     const q = busquedaContrato.trim().toLowerCase()
     if (q) {
       lista = lista.filter((n) => {
@@ -451,8 +508,11 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
         const nit = String(n.comprador?.nit || n.cliente?.nit || '').toLowerCase()
         const tel = String(n.comprador?.telefono || n.cliente?.telefono || '').toLowerCase()
         const lote = String(n.lote?.numero_lote || n.lote?.codigo_unico || '').toLowerCase()
+        const parcela = String(n.lote?.parcela?.nombre || '').toLowerCase()
         const finca = String(n.lote?.parcela?.finca?.nombre || '').toLowerCase()
         const obs = String(n.observaciones || '').toLowerCase()
+        const tipo = String(n.tipo_negociacion || '').toLowerCase()
+        const estado = String(n.estado || '').toLowerCase()
 
         return cod.includes(q) ||
           clienteNom.includes(q) ||
@@ -460,8 +520,11 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
           nit.includes(q) ||
           tel.includes(q) ||
           lote.includes(q) ||
+          parcela.includes(q) ||
           finca.includes(q) ||
-          obs.includes(q)
+          obs.includes(q) ||
+          tipo.includes(q) ||
+          estado.includes(q)
       })
     }
 
@@ -484,7 +547,17 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
     })
 
     return lista
-  }, [negociaciones, filtroTipoVenta, filtroEstadoVenta, busquedaContrato, ordenContratos])
+  }, [negociaciones, filtroTipoVenta, filtroEstadoVenta, filtroFincaTabla, filtroFechaDesdeTabla, filtroFechaHastaTabla, busquedaContrato, ordenContratos])
+
+  const negociacionesPaginadas = useMemo(() => {
+    const inicio = (paginaActual - 1) * registrosPorPagina
+    return negociacionesFiltradas.slice(inicio, inicio + registrosPorPagina)
+  }, [negociacionesFiltradas, paginaActual, registrosPorPagina])
+
+  const handleCambiarRegistrosPorPagina = (valor: string) => {
+    setRegistrosPorPagina(Number(valor) || 10)
+    setPaginaActual(1)
+  }
 
   const abrirNuevaNegociacion = () => {
     setFormVenta((prev) => ({
@@ -1238,20 +1311,72 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
             >
               Liquidado
             </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={filtroEstadoVenta === 'reservada' ? 'default' : 'ghost'}
+              className={`h-7 text-xs px-2 ${filtroEstadoVenta === 'reservada' ? 'bg-amber-600 hover:bg-amber-700 text-white' : 'text-amber-700 dark:text-amber-400'}`}
+              onClick={() => setFiltroEstadoVenta(filtroEstadoVenta === 'reservada' ? '' : 'reservada')}
+            >
+              Reservado
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={filtroEstadoVenta === 'rescindida' ? 'default' : 'ghost'}
+              className="h-7 text-xs px-2"
+              onClick={() => setFiltroEstadoVenta(filtroEstadoVenta === 'rescindida' ? '' : 'rescindida')}
+            >
+              Rescindida
+            </Button>
+          </div>
 
-            {(busquedaContrato || filtroTipoVenta || filtroEstadoVenta) && (
+          {/* Filtros extendidos: Finca y Rango de fechas de venta */}
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border/50">
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs text-muted-foreground">Finca:</span>
+              <Select value={filtroFincaTabla || '__all__'} onValueChange={(v) => setFiltroFincaTabla(v === '__all__' ? '' : v)}>
+                <SelectTrigger className="h-8 w-[180px] text-xs">
+                  <SelectValue placeholder="Todas las fincas" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">Todas las fincas</SelectItem>
+                  {fincasEnContratos.map((f) => (
+                    <SelectItem key={f} value={f}>{f}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs text-muted-foreground">Venta desde:</span>
+              <Input
+                type="date"
+                value={filtroFechaDesdeTabla}
+                onChange={(e) => setFiltroFechaDesdeTabla(e.target.value)}
+                className="h-8 w-[138px] text-xs"
+              />
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs text-muted-foreground">Hasta:</span>
+              <Input
+                type="date"
+                value={filtroFechaHastaTabla}
+                onChange={(e) => setFiltroFechaHastaTabla(e.target.value)}
+                className="h-8 w-[138px] text-xs"
+              />
+            </div>
+
+            {hayFiltrosTabla && (
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
-                onClick={() => {
-                  setBusquedaContrato('')
-                  setFiltroTipoVenta('')
-                  setFiltroEstadoVenta('')
-                }}
-                className="h-7 text-xs px-2 text-muted-foreground hover:text-foreground ml-auto"
+                onClick={limpiarFiltrosTabla}
+                className="h-8 text-xs px-2.5 text-muted-foreground hover:text-foreground ml-auto"
               >
-                Limpiar filtros
+                <XCircle size={14} className="mr-1" /> Limpiar filtros
               </Button>
             )}
           </div>
@@ -1266,16 +1391,12 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
                   ? `No se encontraron coincidencias para "${busquedaContrato}". Prueba buscando por código de contrato, DPI o apellido.`
                   : 'No hay contratos registrados con los filtros seleccionados.'}
               </p>
-              {(busquedaContrato || filtroTipoVenta || filtroEstadoVenta) && (
+              {hayFiltrosTabla && (
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => {
-                    setBusquedaContrato('')
-                    setFiltroTipoVenta('')
-                    setFiltroEstadoVenta('')
-                  }}
+                  onClick={limpiarFiltrosTabla}
                   className="mt-2 text-xs"
                 >
                   Restablecer búsqueda y filtros
@@ -1285,7 +1406,7 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
           ) : (
             <>
               <div className="md:hidden divide-y">
-                {negociacionesFiltradas.map((neg) => {
+                {negociacionesPaginadas.map((neg) => {
               const total = Number(neg.precio_final || 1)
               const pagado = Number(neg.total_capital_pagado || 0)
               const porcentaje = Math.min(100, Math.round((pagado / total) * 100))
@@ -1366,7 +1487,7 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
                 </tr>
               </thead>
               <tbody className="divide-y">
-                {negociacionesFiltradas.map((neg) => {
+                {negociacionesPaginadas.map((neg) => {
                   const total = Number(neg.precio_final || 1)
                   const pagado = Number(neg.total_capital_pagado || 0)
                   const porcentaje = Math.min(100, Math.round((pagado / total) * 100))
@@ -1466,6 +1587,14 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
               </tbody>
             </table>
           </div>
+          <DataTablePagination
+            totalRegistros={negociacionesFiltradas.length}
+            paginaActual={paginaActual}
+            registrosPorPagina={registrosPorPagina}
+            onCambiarPagina={setPaginaActual}
+            onCambiarRegistrosPorPagina={handleCambiarRegistrosPorPagina}
+            opcionesPorPagina={[10, 20, 100]}
+          />
             </>
           )}
         </CardContent>

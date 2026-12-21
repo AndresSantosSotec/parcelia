@@ -24,11 +24,10 @@ export function ReportesModule() {
   const [fechaHasta, setFechaHasta] = useState('')
 
   const queryVentas = (desde = fechaDesde, hasta = fechaHasta) => {
-    const q = new URLSearchParams()
+    const q = new URLSearchParams({ per_page: '500' })
     if (desde) q.set('fecha_desde', desde)
     if (hasta) q.set('fecha_hasta', hasta)
-    const texto = q.toString()
-    return texto ? `/reportes-inmobiliarios/ventas?${texto}` : '/reportes-inmobiliarios/ventas'
+    return `/reportes-inmobiliarios/ventas?${q.toString()}`
   }
 
   const cargarVentas = async (desde = fechaDesde, hasta = fechaHasta) => {
@@ -44,9 +43,9 @@ export function ReportesModule() {
     setCargando(true)
     try {
       const [resInv, resVen, resCob, resIng] = await Promise.all([
-        api.get<any>('/reportes-inmobiliarios/inventario').catch(() => null),
+        api.get<any>('/reportes-inmobiliarios/inventario?per_page=500').catch(() => null),
         api.get<any>(queryVentas()).catch(() => null),
-        api.get<any>('/reportes-inmobiliarios/cobranza').catch(() => null),
+        api.get<any>('/reportes-inmobiliarios/cobranza?per_page=500').catch(() => null),
         api.get<any>('/reportes-inmobiliarios/ingresos-diarios').catch(() => null),
       ])
 
@@ -134,6 +133,9 @@ export function ReportesModule() {
             <p className="text-xs text-muted-foreground mt-1">
               {(ventas?.total_contratos ?? 0) === 1 ? '1 contrato' : `${ventas?.total_contratos ?? 0} contratos`} · {ventas?.ventas_credito ?? 0} a plazo · {ventas?.ventas_contado ?? 0} al contado
             </p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">
+              Contado: Q{Number(ventas?.monto_contado || 0).toLocaleString('es-GT', { minimumFractionDigits: 2 })} · Plazo: Q{Number(ventas?.monto_credito || 0).toLocaleString('es-GT', { minimumFractionDigits: 2 })}
+            </p>
           </CardContent>
         </Card>
 
@@ -167,6 +169,9 @@ export function ReportesModule() {
             </div>
             <p className="text-xs text-muted-foreground mt-1">
               {ingresosHoy?.total_recibos ?? 0} recibos cobrados hoy
+            </p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">
+              Efectivo en caja: Q{Number(ingresosHoy?.efectivo_disponible || 0).toLocaleString('es-GT', { minimumFractionDigits: 2 })} · Gastos mes: Q{Number(ingresosHoy?.gastos_mes || 0).toLocaleString('es-GT', { minimumFractionDigits: 2 })}
             </p>
           </CardContent>
         </Card>
@@ -297,7 +302,7 @@ export function ReportesModule() {
                       <div className="min-w-0">
                         <p className="font-mono text-xs font-bold text-primary">{v.codigo_negociacion}</p>
                         <p className="font-medium truncate">
-                          {v.cliente?.nombres ? `${v.cliente.nombres} ${v.cliente.apellidos}` : 'Cliente'}
+                          {(v.comprador ?? v.cliente)?.nombres ? `${(v.comprador ?? v.cliente).nombres} ${(v.comprador ?? v.cliente).apellidos || ''}` : 'Cliente'}
                         </p>
                         <p className="text-xs text-muted-foreground">{v.lote?.codigo_unico || 'Lote'} · {v.plazo_meses} meses</p>
                       </div>
@@ -335,7 +340,7 @@ export function ReportesModule() {
                       <TableRow key={v.id}>
                         <TableCell className="font-mono font-bold text-xs text-primary">{v.codigo_negociacion}</TableCell>
                         <TableCell className="font-medium">
-                          {v.cliente?.nombres ? `${v.cliente.nombres} ${v.cliente.apellidos}` : 'Cliente'}
+                          {(v.comprador ?? v.cliente)?.nombres ? `${(v.comprador ?? v.cliente).nombres} ${(v.comprador ?? v.cliente).apellidos || ''}` : 'Cliente'}
                         </TableCell>
                         <TableCell>{v.lote?.codigo_unico || 'Lote'}</TableCell>
                         <TableCell className="font-bold">Q{Number(v.precio_final).toLocaleString('es-GT', { minimumFractionDigits: 2 })}</TableCell>
@@ -374,7 +379,7 @@ export function ReportesModule() {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="font-mono text-xs font-bold">{c.codigo_negociacion}</p>
-                        <p className="font-medium truncate">{c.cliente?.nombres} {c.cliente?.apellidos}</p>
+                        <p className="font-medium truncate">{(c.comprador ?? c.cliente)?.nombres} {(c.comprador ?? c.cliente)?.apellidos}</p>
                         <p className="text-xs text-muted-foreground">{c.cuotas_pagadas}/{c.plazo_meses} cuotas</p>
                       </div>
                       {c.dias_mora_actual > 0 ? (
@@ -413,7 +418,7 @@ export function ReportesModule() {
                     {cobranza?.contratos?.map((c: any) => (
                       <TableRow key={c.id}>
                         <TableCell className="font-mono font-bold text-xs">{c.codigo_negociacion}</TableCell>
-                        <TableCell className="font-medium">{c.cliente?.nombres} {c.cliente?.apellidos}</TableCell>
+                        <TableCell className="font-medium">{(c.comprador ?? c.cliente)?.nombres} {(c.comprador ?? c.cliente)?.apellidos}</TableCell>
                         <TableCell>Q{Number(c.precio_final).toLocaleString('es-GT', { minimumFractionDigits: 2 })}</TableCell>
                         <TableCell className="text-emerald-600 font-semibold">Q{Number(c.total_capital_pagado || 0).toLocaleString()}</TableCell>
                         <TableCell className="font-bold text-amber-600">Q{Number(c.saldo_capital_pendiente).toLocaleString('es-GT', { minimumFractionDigits: 2 })}</TableCell>
@@ -440,7 +445,11 @@ export function ReportesModule() {
             <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <CardTitle className="text-base">Recibos Emitidos Hoy en Caja ({ingresosHoy?.total_recibos || 0})</CardTitle>
-                <CardDescription className="text-xs">Movimientos registrados en la jornada actual</CardDescription>
+                <CardDescription className="text-xs">
+                  Efectivo disponible en cajas abiertas: Q{Number(ingresosHoy?.efectivo_disponible || 0).toLocaleString('es-GT', { minimumFractionDigits: 2 })}
+                  {' · '}
+                  Gastos del mes: Q{Number(ingresosHoy?.gastos_mes || 0).toLocaleString('es-GT', { minimumFractionDigits: 2 })}
+                </CardDescription>
               </div>
               <div className="flex gap-2 w-full sm:w-auto">
                 <Button variant="outline" size="sm" className="flex-1 sm:flex-none" onClick={() => descargar('/reportes-inmobiliarios/ingresos-diarios', 'pdf', 'ingresos-terrenos.pdf')}>PDF</Button>
@@ -456,8 +465,8 @@ export function ReportesModule() {
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <p className="font-mono text-xs font-bold text-primary">{p.numero_recibo}</p>
-                          <p className="font-medium truncate">{p.cliente?.nombres} {p.cliente?.apellidos}</p>
-                          <p className="text-xs text-muted-foreground truncate">{p.concepto}</p>
+                          <p className="font-medium truncate">{(p.comprador ?? p.cliente)?.nombres} {(p.comprador ?? p.cliente)?.apellidos}</p>
+                          <p className="text-xs text-muted-foreground truncate">{p.concepto || p.tipo_pago || 'Pago'}{p.lote?.codigo_unico ? ` · ${p.lote.codigo_unico}` : ''}</p>
                           <p className="text-xs text-muted-foreground capitalize">{format(new Date(p.fecha_pago), 'HH:mm')} · {p.metodo_pago}</p>
                         </div>
                         <p className="font-bold text-emerald-600 shrink-0">
@@ -484,8 +493,8 @@ export function ReportesModule() {
                         <TableRow key={p.id}>
                           <TableCell className="font-mono font-bold text-xs text-primary">{p.numero_recibo}</TableCell>
                           <TableCell className="text-xs">{format(new Date(p.fecha_pago), 'HH:mm')}</TableCell>
-                          <TableCell className="font-medium">{p.cliente?.nombres} {p.cliente?.apellidos}</TableCell>
-                          <TableCell className="text-xs">{p.concepto}</TableCell>
+                          <TableCell className="font-medium">{(p.comprador ?? p.cliente)?.nombres} {(p.comprador ?? p.cliente)?.apellidos}</TableCell>
+                          <TableCell className="text-xs">{p.concepto || p.tipo_pago || 'Pago'}{p.lote?.codigo_unico ? ` · ${p.lote.codigo_unico}` : ''}</TableCell>
                           <TableCell className="capitalize text-xs font-semibold">{p.metodo_pago}</TableCell>
                           <TableCell className="text-right font-bold text-emerald-600">
                             Q{Number(p.monto_total).toLocaleString('es-GT', { minimumFractionDigits: 2 })}

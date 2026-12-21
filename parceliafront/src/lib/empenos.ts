@@ -19,6 +19,7 @@ export const MODULOS_EMPENO = [
   'remates',
   'transferencias',
   'migracion',
+  'recibos',
 ] as const
 
 export function isModuloEmpeno(modulo: string): boolean {

@@ -575,6 +575,7 @@ class UserController extends Controller
             'foto_url' => $user->foto_url,
             'rol' => $user->rol,
             'activo' => $user->activo,
+            'permisos' => $user->getFormattedPermissions(),
             'sucursal_id' => $user->sucursal_id,
             'sucursal' => $user->sucursal ? [
                 'id' => (string) $user->sucursal->id,

@@ -100,7 +100,7 @@ class Lote extends Model
             return $query->whereRaw('1 = 0');
         }
 
-        if (in_array($user->rol, ['superadmin', 'administrador'], true)) {
+        if (in_array($user->normalizedRole(), ['superadmin', 'administrador'], true) || $user->hasPermission('lotes', 'ver')) {
             return $query;
         }
 
@@ -113,7 +113,7 @@ class Lote extends Model
             return false;
         }
 
-        if (in_array($user->rol, ['superadmin', 'administrador'], true)) {
+        if (in_array($user->normalizedRole(), ['superadmin', 'administrador'], true) || $user->hasPermission('lotes', 'ver')) {
             return true;
         }
 

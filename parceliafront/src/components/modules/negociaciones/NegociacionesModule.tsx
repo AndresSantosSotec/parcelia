@@ -17,7 +17,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { toast } from 'sonner'
-import { api, negociacionService, loteService, clienteService, pagoTerrenoService, moraInmobiliariaService, Negociacion, Lote, SimuladorResponse, ParametrizacionMoraInmo } from '@/lib/api'
+import { api, negociacionService, loteService, clienteService, pagoTerrenoService, moraInmobiliariaService, tasaInmobiliariaService, Negociacion, Lote, SimuladorResponse, ParametrizacionMoraInmo, TasaInmobiliaria } from '@/lib/api'
 import type { Cliente } from '@/lib/types'
 import { cajaService } from '@/lib/services/caja.service'
 import { useNavigateModule } from '@/hooks/use-navigate-module'
@@ -184,6 +184,8 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
   const [lotesDisponibles, setLotesDisponibles] = useState<Lote[]>([])
   const [clientes, setClientes] = useState<Cliente[]>([])
   const [reglasMora, setReglasMora] = useState<ParametrizacionMoraInmo[]>([])
+  const [tasasCatalogo, setTasasCatalogo] = useState<TasaInmobiliaria[]>([])
+  const [tasaSeleccionadaId, setTasaSeleccionadaId] = useState('')
   const [cargando, setCargando] = useState(false)
   const [datosListos, setDatosListos] = useState(false)
 
@@ -240,12 +242,22 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
   const [busquedaLote, setBusquedaLote] = useState('')
   const [ventasDesde, setVentasDesde] = useState('')
   const [ventasHasta, setVentasHasta] = useState('')
-  const [filtroTipoVenta, setFiltroTipoVenta] = useState<'' | 'contado' | 'credito' | 'reserva'>('')
+  const [filtroTipoVenta, setFiltroTipoVenta] = useState<'' | 'contado' | 'credito' | 'reserva' | 'rescindida'>('')
   const [filtroEstadoVenta, setFiltroEstadoVenta] = useState<string>('')
   const [busquedaContrato, setBusquedaContrato] = useState('')
   const [ordenContratos, setOrdenContratos] = useState<'recientes' | 'primeras' | 'cliente' | 'saldo' | 'precio'>('recientes')
-  const [totalVentas, setTotalVentas] = useState<{ contratos: number; monto: number } | null>(null)
-  const [totalIntervalo, setTotalIntervalo] = useState<{ contratos: number; monto: number } | null>(null)
+  const [totalVentas, setTotalVentas] = useState<{
+    contratos: number
+    monto: number
+    contado: { contratos: number; monto: number }
+    credito: { contratos: number; monto: number }
+  } | null>(null)
+  const [totalIntervalo, setTotalIntervalo] = useState<{
+    contratos: number
+    monto: number
+    contado: { contratos: number; monto: number }
+    credito: { contratos: number; monto: number }
+  } | null>(null)
 
   // Simulación en Vivo
   const [simulacion, setSimulacion] = useState<SimuladorResponse | null>(null)
@@ -270,7 +282,7 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
   const cargarDatos = async (busquedaExtra?: string) => {
     setCargando(true)
     try {
-      const [resNeg, resLotes, resCli, resMora] = await Promise.all([
+      const [resNeg, resLotes, resCli, resMora, resTasas] = await Promise.all([
         negociacionService.getAll({
           per_page: 250,
           busqueda: busquedaExtra !== undefined ? busquedaExtra : undefined,
@@ -278,6 +290,7 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
         loteService.getDisponibles(),
         clienteService.getActivos(),
         moraInmobiliariaService.getAll(true),
+        tasaInmobiliariaService.getAll(true).catch(() => ({ success: false, data: [] })),
       ])
 
       if (resNeg.success && resNeg.data) {
@@ -294,11 +307,31 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
           parametrizacion_mora_id: activas[0] ? String(activas[0].id) : '',
         })
       }
+      if (resTasas?.success && Array.isArray(resTasas.data)) {
+        setTasasCatalogo(resTasas.data)
+        const primera = resTasas.data[0]
+        if (primera) {
+          setTasaSeleccionadaId((prev) => prev || String(primera.id))
+          setFormVenta((prev) => ({
+            ...prev,
+            tasa_interes_anual: Number(primera.tasa_anual ?? prev.tasa_interes_anual),
+            sistema_amortizacion: (primera.metodo_calculo as any) || prev.sistema_amortizacion,
+          }))
+        }
+      }
       const resTotales = await api.get<any>('/reportes-inmobiliarios/ventas?per_page=1').catch(() => null)
       if (resTotales?.success && resTotales.data) {
         setTotalVentas({
           contratos: Number(resTotales.data.total_contratos || 0),
           monto: Number(resTotales.data.monto_total_ventas || 0),
+          contado: {
+            contratos: Number(resTotales.data.ventas_contado || 0),
+            monto: Number(resTotales.data.monto_contado || 0),
+          },
+          credito: {
+            contratos: Number(resTotales.data.ventas_credito || 0),
+            monto: Number(resTotales.data.monto_credito || 0),
+          },
         })
       }
     } catch (e) {
@@ -378,14 +411,30 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
     })
   }, [lotesDisponibles, fincaVentaId, busquedaLote])
 
+  const negociacionesVigentes = useMemo(
+    () => negociaciones.filter((n) => n.estado !== 'rescindida'),
+    [negociaciones]
+  )
+  const negociacionesRescindidas = useMemo(
+    () => negociaciones.filter((n) => n.estado === 'rescindida'),
+    [negociaciones]
+  )
+
   const negociacionesFiltradas = useMemo(() => {
     let lista = [...negociaciones]
 
-    if (filtroTipoVenta) {
-      lista = lista.filter((n) => n.tipo_negociacion === filtroTipoVenta)
+    if (filtroTipoVenta === 'rescindida') {
+      lista = lista.filter((n) => n.estado === 'rescindida')
+    } else {
+      if (filtroEstadoVenta !== 'rescindida') {
+        lista = lista.filter((n) => n.estado !== 'rescindida')
+      }
+      if (filtroTipoVenta) {
+        lista = lista.filter((n) => n.tipo_negociacion === filtroTipoVenta)
+      }
     }
 
-    if (filtroEstadoVenta && filtroEstadoVenta !== 'todos') {
+    if (filtroEstadoVenta && filtroEstadoVenta !== 'todos' && filtroTipoVenta !== 'rescindida') {
       lista = lista.filter((n) => n.estado === filtroEstadoVenta)
     }
 
@@ -464,6 +513,14 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
         setTotalIntervalo({
           contratos: Number(res.data.total_contratos || 0),
           monto: Number(res.data.monto_total_ventas || 0),
+          contado: {
+            contratos: Number(res.data.ventas_contado || 0),
+            monto: Number(res.data.monto_contado || 0),
+          },
+          credito: {
+            contratos: Number(res.data.ventas_credito || 0),
+            monto: Number(res.data.monto_credito || 0),
+          },
         })
       }
     } catch {
@@ -899,24 +956,44 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Card className="border-border/80 shadow-sm">
+        <Card className="border-border/80 shadow-sm min-w-0">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-semibold text-muted-foreground">Total de ventas</CardTitle>
           </CardHeader>
-          <CardContent>
-            <p className="text-3xl font-black text-foreground">{quetzales(totalVentas?.monto || 0)}</p>
-            <p className="text-xs text-muted-foreground mt-1">
-              {(totalVentas?.contratos ?? 0) === 1 ? '1 contrato' : `${totalVentas?.contratos ?? 0} contratos`}, sin filtrar por fecha
-            </p>
+          <CardContent className="space-y-3">
+            <div className="min-w-0">
+              <p className="text-2xl sm:text-3xl font-black text-foreground tabular-nums break-words">
+                {quetzales(totalVentas?.monto || 0)}
+              </p>
+              <p className="text-xs text-muted-foreground mt-1">
+                {(totalVentas?.contratos ?? 0) === 1 ? '1 contrato' : `${totalVentas?.contratos ?? 0} contratos`} vigentes
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="rounded-xl border border-sky-500/30 bg-sky-500/5 p-2.5 min-w-0">
+                <span className="text-[11px] font-semibold text-sky-700 dark:text-sky-300 block">Al Contado</span>
+                <span className="text-sm sm:text-base font-bold text-foreground block tabular-nums truncate">
+                  {quetzales(totalVentas?.contado.monto || 0)}
+                </span>
+                <span className="text-[11px] text-muted-foreground">{totalVentas?.contado.contratos ?? 0} contratos</span>
+              </div>
+              <div className="rounded-xl border border-violet-500/30 bg-violet-500/5 p-2.5 min-w-0">
+                <span className="text-[11px] font-semibold text-violet-700 dark:text-violet-300 block">A Plazo</span>
+                <span className="text-sm sm:text-base font-bold text-foreground block tabular-nums truncate">
+                  {quetzales(totalVentas?.credito.monto || 0)}
+                </span>
+                <span className="text-[11px] text-muted-foreground">{totalVentas?.credito.contratos ?? 0} contratos</span>
+              </div>
+            </div>
           </CardContent>
         </Card>
-        <Card className="border-border/80 shadow-sm">
+        <Card className="border-border/80 shadow-sm min-w-0">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-semibold text-muted-foreground">Total de ventas por intervalo</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="flex flex-col sm:flex-row gap-2">
-              <label className="flex-1 text-xs text-muted-foreground space-y-1">
+              <label className="flex-1 min-w-0 text-xs text-muted-foreground space-y-1">
                 <span className="block">Desde</span>
                 <input
                   type="date"
@@ -925,7 +1002,7 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
                   className="w-full bg-background border rounded-lg px-2.5 py-2 text-sm text-foreground"
                 />
               </label>
-              <label className="flex-1 text-xs text-muted-foreground space-y-1">
+              <label className="flex-1 min-w-0 text-xs text-muted-foreground space-y-1">
                 <span className="block">Hasta</span>
                 <input
                   type="date"
@@ -934,12 +1011,12 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
                   className="w-full bg-background border rounded-lg px-2.5 py-2 text-sm text-foreground"
                 />
               </label>
-              <Button type="button" variant="outline" className="sm:self-end" onClick={consultarTotalIntervalo}>
+              <Button type="button" variant="outline" className="sm:self-end shrink-0" onClick={consultarTotalIntervalo}>
                 Ver total
               </Button>
             </div>
-            <div>
-              <p className="text-2xl font-black text-foreground">
+            <div className="min-w-0">
+              <p className="text-2xl font-black text-foreground tabular-nums break-words">
                 {totalIntervalo ? quetzales(totalIntervalo.monto) : '—'}
               </p>
               <p className="text-xs text-muted-foreground mt-1">
@@ -947,6 +1024,26 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
                   ? `${totalIntervalo.contratos === 1 ? '1 contrato' : `${totalIntervalo.contratos} contratos`} en el intervalo`
                   : 'Elige las fechas y pulsa Ver total'}
               </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="rounded-xl border border-sky-500/30 bg-sky-500/5 p-2.5 min-w-0">
+                <span className="text-[11px] font-semibold text-sky-700 dark:text-sky-300 block">Al Contado</span>
+                <span className="text-sm sm:text-base font-bold text-foreground block tabular-nums truncate">
+                  {totalIntervalo ? quetzales(totalIntervalo.contado.monto) : '—'}
+                </span>
+                <span className="text-[11px] text-muted-foreground">
+                  {totalIntervalo ? `${totalIntervalo.contado.contratos} contratos` : '—'}
+                </span>
+              </div>
+              <div className="rounded-xl border border-violet-500/30 bg-violet-500/5 p-2.5 min-w-0">
+                <span className="text-[11px] font-semibold text-violet-700 dark:text-violet-300 block">A Plazo</span>
+                <span className="text-sm sm:text-base font-bold text-foreground block tabular-nums truncate">
+                  {totalIntervalo ? quetzales(totalIntervalo.credito.monto) : '—'}
+                </span>
+                <span className="text-[11px] text-muted-foreground">
+                  {totalIntervalo ? `${totalIntervalo.credito.contratos} contratos` : '—'}
+                </span>
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -1063,7 +1160,7 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
               className="h-7 text-xs px-2.5"
               onClick={() => setFiltroTipoVenta('')}
             >
-              Todos ({negociaciones.length})
+              Todos ({negociacionesVigentes.length})
             </Button>
             <Button
               type="button"
@@ -1072,7 +1169,7 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
               className={`h-7 text-xs px-2.5 ${filtroTipoVenta === 'contado' ? 'bg-sky-600 hover:bg-sky-700' : 'border-sky-500/40 text-sky-800 dark:text-sky-200'}`}
               onClick={() => setFiltroTipoVenta('contado')}
             >
-              Contado ({negociaciones.filter((n) => n.tipo_negociacion === 'contado').length})
+              Contado ({negociacionesVigentes.filter((n) => n.tipo_negociacion === 'contado').length})
             </Button>
             <Button
               type="button"
@@ -1081,7 +1178,7 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
               className={`h-7 text-xs px-2.5 ${filtroTipoVenta === 'credito' ? 'bg-violet-600 hover:bg-violet-700' : 'border-violet-500/40 text-violet-800 dark:text-violet-200'}`}
               onClick={() => setFiltroTipoVenta('credito')}
             >
-              A plazo ({negociaciones.filter((n) => n.tipo_negociacion === 'credito').length})
+              A plazo ({negociacionesVigentes.filter((n) => n.tipo_negociacion === 'credito').length})
             </Button>
             <Button
               type="button"
@@ -1090,7 +1187,16 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
               className="h-7 text-xs px-2.5"
               onClick={() => setFiltroTipoVenta('reserva')}
             >
-              Reserva ({negociaciones.filter((n) => n.tipo_negociacion === 'reserva').length})
+              Reserva ({negociacionesVigentes.filter((n) => n.tipo_negociacion === 'reserva').length})
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={filtroTipoVenta === 'rescindida' ? 'destructive' : 'outline'}
+              className={`h-7 text-xs px-2.5 ${filtroTipoVenta === 'rescindida' ? '' : 'border-red-500/40 text-red-700 dark:text-red-300'}`}
+              onClick={() => { setFiltroTipoVenta('rescindida'); setFiltroEstadoVenta('') }}
+            >
+              Rescindidos ({negociacionesRescindidas.length})
             </Button>
 
             <span className="text-muted-foreground/40 mx-1 hidden sm:inline">|</span>
@@ -1197,15 +1303,6 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
                       </p>
                       <p className="text-xs text-muted-foreground flex items-center gap-1.5 mt-0.5 flex-wrap">
                         <Calendar size={12} className="text-primary" /> Fecha venta: <span className="font-medium text-foreground">{formatFechaCorta(neg.fecha_negociacion)}</span>
-                        {puedeEditarFecha && neg.estado !== 'rescindida' && (
-                          <button
-                            type="button"
-                            onClick={() => abrirEditarFecha(neg)}
-                            className="inline-flex items-center gap-1 rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary hover:bg-primary/20"
-                          >
-                            Editar fecha
-                          </button>
-                        )}
                       </p>
                     </div>
                     {neg.estado === 'activa' && <Badge className="bg-emerald-500/15 text-emerald-600 border-emerald-500/30 shrink-0">Al Día</Badge>}
@@ -1290,16 +1387,6 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
                           <span>
                             Fecha venta: <strong className="text-foreground">{formatFechaCorta(neg.fecha_negociacion)}</strong>
                           </span>
-                          {puedeEditarFecha && neg.estado !== 'rescindida' && (
-                            <button
-                              type="button"
-                              onClick={() => abrirEditarFecha(neg)}
-                              className="inline-flex items-center gap-1 rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary hover:bg-primary/20 transition-colors"
-                              title="Cambiar fecha de venta y recalcular cronograma"
-                            >
-                              <Calendar size={11} /> Editar fecha
-                            </button>
-                          )}
                         </span>
                         {resumenMoraContrato(neg) && (
                           <span className="block text-[0.625rem] text-amber-700 dark:text-amber-400 font-normal mt-0.5">
@@ -1580,11 +1667,39 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
                 </div>
                 <div className="space-y-1.5">
                   <Label className="text-xs">Tasa Interés Anual (%)</Label>
-                    <Input
+                  {tasasCatalogo.length > 0 && (
+                    <select
+                      value={tasaSeleccionadaId}
+                      onChange={(e) => {
+                        const idSel = e.target.value
+                        setTasaSeleccionadaId(idSel)
+                        const tasaObj = tasasCatalogo.find((t) => String(t.id) === idSel)
+                        if (tasaObj) {
+                          setFormVenta((prev) => ({
+                            ...prev,
+                            tasa_interes_anual: Number(tasaObj.tasa_anual ?? 0),
+                            sistema_amortizacion: (tasaObj.metodo_calculo as any) || prev.sistema_amortizacion,
+                          }))
+                        }
+                      }}
+                      className="w-full bg-background border rounded-lg px-2.5 py-2 text-xs mb-1.5"
+                    >
+                      <option value="">Personalizada (ingresar abajo)</option>
+                      {tasasCatalogo.map((t) => (
+                        <option key={t.id} value={String(t.id)}>
+                          {t.nombre} ({Number(t.tasa_anual)}% · {t.metodo_calculo})
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <Input
                     type="number"
                     step="0.5"
                     value={formVenta.tasa_interes_anual}
-                    onChange={(e) => setFormVenta({ ...formVenta, tasa_interes_anual: parseFloat(e.target.value) || 0 })}
+                    onChange={(e) => {
+                      setTasaSeleccionadaId('')
+                      setFormVenta({ ...formVenta, tasa_interes_anual: parseFloat(e.target.value) || 0 })
+                    }}
                   />
                 </div>
               </div>

@@ -189,6 +189,20 @@ export function MainApp({ userSession, onLogout, onSessionUserRefresh }: MainApp
   const totalPrestado = creditosActivos.reduce((sum, c) => sum + c.montoPrestado, 0)
   const totalSaldo = creditosActivos.reduce((sum, c) => sum + c.saldoActual, 0)
 
+  const tieneAccesoModulo = useCallback((modulo: string) => {
+    if (modulo === 'dashboard') return true
+    if (modulo === 'reportes') {
+      return hasModuleAccess('reportes') || hasModuleAccess('reportes_inmobiliarios')
+    }
+    if (modulo === 'fincas') {
+      return hasModuleAccess('fincas') || hasModuleAccess('lotes')
+    }
+    if (modulo === 'caja') {
+      return hasModuleAccess('caja') || hasModuleAccess('pagos_terreno') || hasModuleAccess('cobros')
+    }
+    return hasModuleAccess(modulo as Modulo)
+  }, [hasModuleAccess])
+
   const handleNavegacion = useCallback((modulo: string) => {
     if (isModuloOcultoEnOperacion(modulo, esSuperAdmin)) {
       toast.error('Este módulo no está disponible en la operación actual')
@@ -199,14 +213,14 @@ export function MainApp({ userSession, onLogout, onSessionUserRefresh }: MainApp
       return
     }
     // Verificar permiso antes de navegar
-    const permitido = modulo === 'dashboard' || hasModuleAccess(modulo as Modulo)
+    const permitido = tieneAccesoModulo(modulo)
     if (!permitido) {
       toast.error('No tienes permiso para acceder a este módulo')
       return
     }
     setModuloActivo(modulo)
     setMenuAbierto(false)
-  }, [hasModuleAccess, esSuperAdmin])
+  }, [tieneAccesoModulo, esSuperAdmin])
 
   // Escuchar solicitudes de navegación desde componentes hijos
   useEffect(() => {
@@ -236,9 +250,9 @@ export function MainApp({ userSession, onLogout, onSessionUserRefresh }: MainApp
         return esSuperAdmin
       }
 
-      return hasModuleAccess(modulo)
+      return tieneAccesoModulo(modulo)
     })
-  }, [hasModuleAccess, esSuperAdmin])
+  }, [tieneAccesoModulo, esSuperAdmin])
 
   useEffect(() => {
     const guardar = (event: Event) => {

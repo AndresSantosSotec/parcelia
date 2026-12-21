@@ -83,7 +83,7 @@ class NegociacionController extends Controller
         }
 
         $user = $request->user();
-        if ($user && ! in_array($user->rol, ['superadmin', 'administrador'], true)) {
+        if ($user && ! in_array($user->normalizedRole(), ['superadmin', 'administrador', 'supervisor', 'cajero'], true)) {
             $query->where(function ($q) use ($user) {
                 $q->where('user_id', $user->id)
                     ->orWhereHas('lote', function ($lq) use ($user) {

@@ -7,6 +7,25 @@
     $moneda = $empresa['monedaSimbolo'] ?? 'Q';
     $fecha = optional($pago->fecha_pago ?? null)->format('d/m/Y H:i') ?? now()->format('d/m/Y H:i');
     $loteTxt = trim(($inmueble['finca'] ?? '') . ' Lote ' . ($inmueble['numero_lote'] ?? $inmueble['codigo_unico'] ?? ''));
+
+    $logoSrc = null;
+    $rawLogo = $empresa['logoUrl'] ?? null;
+    if (!empty($rawLogo) && is_string($rawLogo)) {
+        if (str_starts_with($rawLogo, 'data:image/')) {
+            $logoSrc = $rawLogo;
+        } else {
+            $parsedPath = parse_url($rawLogo, PHP_URL_PATH) ?: $rawLogo;
+            if (str_contains($parsedPath, '/storage/')) {
+                $relPath = ltrim(substr($parsedPath, strpos($parsedPath, '/storage/') + 9), '/');
+                $fullPath = storage_path('app/public/' . $relPath);
+                if (file_exists($fullPath)) {
+                    $ext = strtolower(pathinfo($fullPath, PATHINFO_EXTENSION) ?: 'png');
+                    $mime = $ext === 'jpg' ? 'jpeg' : $ext;
+                    $logoSrc = 'data:image/' . $mime . ';base64,' . base64_encode(file_get_contents($fullPath));
+                }
+            }
+        }
+    }
 @endphp
 <!DOCTYPE html>
 <html lang="es">
@@ -44,6 +63,9 @@
 </head>
 <body>
     <div class="c">
+        @if(!empty($logoSrc))
+            <img src="{{ $logoSrc }}" alt="Logo" style="max-height: 44px; max-width: 140px; margin: 0 auto 4px; display: block;">
+        @endif
         <div class="empresa">{{ $empresa['nombreEmpresa'] ?? 'TerraCloud' }}</div>
         <div>NIT: {{ $empresa['nit'] ?? 'C/F' }}</div>
         @if(!empty($empresa['direccion']))<div>{{ $empresa['direccion'] }}</div>@endif

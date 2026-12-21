@@ -44,9 +44,9 @@ export function UsuarioDialog({ abierto, onCerrar, onGuardar, usuario }: Usuario
   useEffect(() => {
     if (usuario) {
       setFormData({
-        name: usuario.nombre,
-        username: usuario.email.split('@')[0] || '',
-        email: usuario.email,
+        name: usuario.nombre || (usuario as any).name || '',
+        username: usuario.username || usuario.email?.split('@')[0] || '',
+        email: usuario.email || '',
         password: '',
         password_confirmation: '',
         rol: usuario.rol,

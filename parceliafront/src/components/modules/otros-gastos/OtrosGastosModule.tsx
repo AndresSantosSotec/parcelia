@@ -69,6 +69,7 @@ import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
 import { otrosGastosService } from '@/services/otrosGastos.service'
 import { contabilidadService } from '@/services/contabilidad.service'
+import { userService } from '@/lib/api'
 import type {
   OtroGastoTipo,
   OtroGastoMovimiento,
@@ -253,6 +254,9 @@ export function OtrosGastosModule({ userSession }: { userSession?: any } = {}) {
   const [totalMovs, setTotalMovs] = useState(0)
   const [totales, setTotales] = useState({ total_ingresos: 0, total_egresos: 0, total_registros: 0 })
   const [filtroTipoMov, setFiltroTipoMov] = useState<'todos' | TipoMovimiento>('todos')
+  const [filtroUsuarioId, setFiltroUsuarioId] = useState<string>('todos')
+  const [usuariosFiltro, setUsuariosFiltro] = useState<Array<{ id: string; nombre: string }>>([])
+  const esAdmin = ['superadmin', 'administrador'].includes(String(userSession?.userData?.rol || '').toLowerCase())
   const [buscarMov, setBuscarMov] = useState('')
   const [filtroTamanoPagina, setFiltroTamanoPagina] = useState<'all' | '50' | '15'>('all')
 
@@ -426,6 +430,7 @@ export function OtrosGastosModule({ userSession }: { userSession?: any } = {}) {
         page: filtroTamanoPagina === 'all' || buscando ? 1 : pagina,
         per_page: perPageVal,
         tipo: filtroTipoMov === 'todos' ? undefined : filtroTipoMov,
+        user_id: esAdmin && filtroUsuarioId !== 'todos' ? Number(filtroUsuarioId) : undefined,
         buscar: filtroTamanoPagina === 'all' ? undefined : (buscarDebounced || undefined),
         all: filtroTamanoPagina === 'all',
       })
@@ -464,10 +469,21 @@ export function OtrosGastosModule({ userSession }: { userSession?: any } = {}) {
     } finally {
       setLoadingMovs(false)
     }
-  }, [modoFecha, mes, anio, fechaInicio, fechaFin, pagina, filtroTipoMov, filtroTamanoPagina, buscando, buscarDebounced])
+  }, [modoFecha, mes, anio, fechaInicio, fechaFin, pagina, filtroTipoMov, filtroUsuarioId, esAdmin, filtroTamanoPagina, buscando, buscarDebounced])
+
+  useEffect(() => {
+    if (!esAdmin) return
+    userService.getAll({ per_page: 100 })
+      .then((res: any) => {
+        if (res?.success && Array.isArray(res.data)) {
+          setUsuariosFiltro(res.data.map((u: any) => ({ id: String(u.id), nombre: u.nombre || u.name || u.username })))
+        }
+      })
+      .catch(() => {})
+  }, [esAdmin])
 
   useEffect(() => { cargarTipos() }, [cargarTipos])
-  useEffect(() => { setPagina(1) }, [modoFecha, mes, anio, fechaInicio, fechaFin, filtroTipoMov])
+  useEffect(() => { setPagina(1) }, [modoFecha, mes, anio, fechaInicio, fechaFin, filtroTipoMov, filtroUsuarioId])
   useEffect(() => { cargarMovimientos() }, [cargarMovimientos])
 
   // ── Guardar movimiento ────────────────────────────────────────────────────
@@ -728,6 +744,20 @@ export function OtrosGastosModule({ userSession }: { userSession?: any } = {}) {
               </SelectContent>
             </Select>
 
+            {esAdmin && usuariosFiltro.length > 0 && (
+              <Select value={filtroUsuarioId} onValueChange={setFiltroUsuarioId}>
+                <SelectTrigger className="w-48 h-9 text-xs">
+                  <SelectValue placeholder="Usuario: Todos" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="todos">Usuario: Todos</SelectItem>
+                  {usuariosFiltro.map((u) => (
+                    <SelectItem key={u.id} value={u.id}>{u.nombre}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+
             <Select value={filtroTamanoPagina} onValueChange={(v) => { setFiltroTamanoPagina(v as any); setPagina(1) }}>
               <SelectTrigger className="w-44 h-9 text-xs">
                 <SelectValue placeholder="Vista" />
@@ -835,6 +865,11 @@ export function OtrosGastosModule({ userSession }: { userSession?: any } = {}) {
                                 · Doc: {mov.numero_recibo}
                               </span>
                             )}
+                            {mov.user?.name && (
+                              <span className="text-[10px] text-primary font-medium">
+                                · Por: {mov.user.name}
+                              </span>
+                            )}
                           </div>
                         </div>
                         <div className="text-right shrink-0">
@@ -891,6 +926,7 @@ export function OtrosGastosModule({ userSession }: { userSession?: any } = {}) {
                   <TableRow className="bg-muted/40">
                     <TableHead className="w-[100px]">Fecha</TableHead>
                     <TableHead>Concepto / Tipo</TableHead>
+                    <TableHead>Usuario</TableHead>
                     <TableHead>Forma de Pago</TableHead>
                     <TableHead>Recibo</TableHead>
                     <TableHead className="text-right">Ingreso</TableHead>
@@ -903,7 +939,7 @@ export function OtrosGastosModule({ userSession }: { userSession?: any } = {}) {
                   {loadingMovs ? (
                     Array.from({ length: 5 }).map((_, i) => (
                       <TableRow key={i}>
-                        {Array.from({ length: 8 }).map((_, j) => (
+                        {Array.from({ length: 9 }).map((_, j) => (
                           <TableCell key={j}>
                             <div className="h-4 bg-muted animate-pulse rounded" />
                           </TableCell>
@@ -912,7 +948,7 @@ export function OtrosGastosModule({ userSession }: { userSession?: any } = {}) {
                     ))
                   ) : movsFiltrados.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={8} className="h-32 text-center text-muted-foreground">
+                      <TableCell colSpan={9} className="h-32 text-center text-muted-foreground">
                         <CalendarBlank className="mx-auto h-8 w-8 mb-2 opacity-30" />
                         <p>
                           {buscando
@@ -936,6 +972,9 @@ export function OtrosGastosModule({ userSession }: { userSession?: any } = {}) {
                         <TableCell>
                           <p className="font-medium text-sm">{mov.concepto}</p>
                           <p className="text-xs text-muted-foreground">{mov.tipo_gasto?.nombre}</p>
+                        </TableCell>
+                        <TableCell className="text-xs font-medium text-muted-foreground whitespace-nowrap">
+                          {mov.user?.name || mov.user?.username || '—'}
                         </TableCell>
                         <TableCell className="text-sm capitalize">{mov.forma_pago}</TableCell>
                         <TableCell className="text-sm">{mov.numero_recibo ?? '—'}</TableCell>

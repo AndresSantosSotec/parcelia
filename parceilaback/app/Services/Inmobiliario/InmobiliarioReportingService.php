@@ -58,7 +58,9 @@ class InmobiliarioReportingService
 
     public function reporteVentas(?string $fechaDesde = null, ?string $fechaHasta = null, int $page = 1, int $perPage = 50): array
     {
-        $query = Negociacion::query()->whereNull('deleted_at');
+        $query = Negociacion::query()
+            ->whereNull('deleted_at')
+            ->where('estado', '!=', 'rescindida');
 
         if ($fechaDesde) {
             $query->whereDate('fecha_negociacion', '>=', $fechaDesde);
@@ -71,6 +73,8 @@ class InmobiliarioReportingService
             COUNT(*) as total_contratos,
             SUM(CASE WHEN tipo_negociacion = 'contado' THEN 1 ELSE 0 END) as ventas_contado,
             SUM(CASE WHEN tipo_negociacion = 'credito' THEN 1 ELSE 0 END) as ventas_credito,
+            COALESCE(SUM(CASE WHEN tipo_negociacion = 'contado' THEN precio_final ELSE 0 END), 0) as monto_contado,
+            COALESCE(SUM(CASE WHEN tipo_negociacion = 'credito' THEN precio_final ELSE 0 END), 0) as monto_credito,
             COALESCE(SUM(precio_final),0) as monto_total_ventas,
             COALESCE(SUM(enganche_pagado),0) as monto_enganches_recaudados,
             COALESCE(SUM(monto_financiado),0) as monto_total_financiado,
@@ -86,6 +90,8 @@ class InmobiliarioReportingService
             'total_contratos' => (int) ($agg->total_contratos ?? 0),
             'ventas_contado' => (int) ($agg->ventas_contado ?? 0),
             'ventas_credito' => (int) ($agg->ventas_credito ?? 0),
+            'monto_contado' => round((float) ($agg->monto_contado ?? 0), 2),
+            'monto_credito' => round((float) ($agg->monto_credito ?? 0), 2),
             'monto_total_ventas' => round((float) ($agg->monto_total_ventas ?? 0), 2),
             'monto_enganches_recaudados' => round((float) ($agg->monto_enganches_recaudados ?? 0), 2),
             'monto_total_financiado' => round((float) ($agg->monto_total_financiado ?? 0), 2),
@@ -164,6 +170,24 @@ class InmobiliarioReportingService
             ->limit(500)
             ->get(['id', 'numero_recibo', 'cliente_id', 'lote_id', 'user_id', 'tipo_pago', 'monto_total', 'metodo_pago', 'fecha_pago', 'anulado']);
 
+        $gastosMes = (float) \App\Models\OtroGastoMovimiento::query()
+            ->where('estado', 'aplicado')
+            ->where('tipo', 'egreso')
+            ->whereMonth('fecha', Carbon::now()->month)
+            ->whereYear('fecha', Carbon::now()->year)
+            ->sum('monto');
+
+        $cajasAbiertas = \App\Models\CajaAperturaCierre::where('estado', 'abierta')->get();
+        $efectivoDisponible = 0.0;
+        foreach ($cajasAbiertas as $caja) {
+            $movs = \App\Models\MovimientoCaja::where('caja_id', $caja->id)
+                ->where('estado', 'aplicado')
+                ->get();
+            $ing = (float) $movs->whereIn('tipo', ['incremento', 'ingreso_pago'])->sum('monto');
+            $egr = (float) $movs->whereIn('tipo', ['decremento', 'egreso_desembolso'])->sum('monto');
+            $efectivoDisponible += (float) $caja->saldo_inicial + $ing - $egr;
+        }
+
         return [
             'fecha' => $desde,
             'fecha_hasta' => $hasta,
@@ -172,6 +196,8 @@ class InmobiliarioReportingService
             'total_capital' => round((float) ($agg->total_capital ?? 0), 2),
             'total_interes' => round((float) ($agg->total_interes ?? 0), 2),
             'total_mora' => round((float) ($agg->total_mora ?? 0), 2),
+            'gastos_mes' => round($gastosMes, 2),
+            'efectivo_disponible' => round($efectivoDisponible, 2),
             'desglose_por_metodo' => [
                 'efectivo' => round((float) ($porMetodo['efectivo'] ?? 0), 2),
                 'transferencia' => round((float) ($porMetodo['transferencia'] ?? 0), 2),

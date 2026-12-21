@@ -76,6 +76,7 @@ export const MODULOS = [
   'pagos_terreno',
   'tasas_inmobiliarias',
   'reportes_inmobiliarios',
+  'personalizacion',
   'catalogo',
 ] as const
 
@@ -118,6 +119,7 @@ export const MODULO_NAV_MAP: Record<Modulo, string> = {
   pagos_terreno: 'pagos_terreno',
   tasas_inmobiliarias: 'fincas',
   reportes_inmobiliarios: 'reportes',
+  personalizacion: 'personalizacion',
   catalogo: 'catalogo',
 }
 
@@ -158,6 +160,7 @@ export const ACCIONES_POR_MODULO: Record<Modulo, string[]> = {
   pagos_terreno: ['ver', 'cobrar', 'anular'],
   tasas_inmobiliarias: ['ver', 'crear', 'editar', 'desactivar'],
   reportes_inmobiliarios: ['generar', 'exportar'],
+  personalizacion: ['ver', 'editar'],
   catalogo: ['ver', 'acceso_web_externa', 'formulario_leads'],
 }
 
@@ -259,6 +262,7 @@ export const MODULO_LABELS: Record<Modulo, string> = {
   pagos_terreno: 'Pagos de terrenos',
   tasas_inmobiliarias: 'Tasas inmobiliarias',
   reportes_inmobiliarios: 'Reportes inmobiliarios',
+  personalizacion: 'Personalización & Logo',
   catalogo: 'Catálogo Público Web & Captación Externa',
 }
 

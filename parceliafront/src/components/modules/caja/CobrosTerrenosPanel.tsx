@@ -8,6 +8,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { DataTablePagination } from '@/components/ui/DataTablePagination'
 import {
   Wallet,
   MagnifyingGlass,
@@ -25,6 +27,7 @@ import {
   Phone,
   Calculator,
   Calendar,
+  Funnel,
 } from '@phosphor-icons/react'
 import { toast } from 'sonner'
 import { negociacionService, pagoTerrenoService, Negociacion } from '@/lib/api'
@@ -108,6 +111,14 @@ export function CobrosTerrenosPanel({
   const [loading, setLoading] = useState(true)
   const [subTab, setSubTab] = useState<'general' | 'vencidas' | 'proximas'>('general')
   const [busqueda, setBusqueda] = useState('')
+  const [filtroTipo, setFiltroTipo] = useState<'' | 'contado' | 'credito' | 'reserva'>('')
+  const [filtroEstado, setFiltroEstado] = useState<string>('')
+  const [filtroFinca, setFiltroFinca] = useState<string>('')
+  const [filtroFechaDesde, setFiltroFechaDesde] = useState('')
+  const [filtroFechaHasta, setFiltroFechaHasta] = useState('')
+  const [ordenContratos, setOrdenContratos] = useState<'recientes' | 'primeras' | 'cliente' | 'saldo' | 'precio'>('recientes')
+  const [paginaActual, setPaginaActual] = useState(1)
+  const [registrosPorPagina, setRegistrosPorPagina] = useState(10)
   const [diasProximos, setDiasProximos] = useState<7 | 15 | 30>(7)
   const [descargandoDoc, setDescargandoDoc] = useState<string | null>(null)
 
@@ -249,43 +260,107 @@ export function CobrosTerrenosPanel({
     onConteoVencidasChange?.(cuotasVencidas.length)
   }, [cuotasVencidas.length, onConteoVencidasChange])
 
-  const contratosFiltrados = useMemo(() => {
+  const fincasDisponibles = useMemo(() => {
+    const set = new Set<string>()
+    for (const n of contratosCobrables) {
+      const finca = n.lote?.parcela?.finca?.nombre?.trim()
+      if (finca) set.add(finca)
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'))
+  }, [contratosCobrables])
+
+  const hayFiltrosActivos = Boolean(
+    busqueda.trim() || filtroTipo || filtroEstado || filtroFinca || filtroFechaDesde || filtroFechaHasta
+  )
+
+  const limpiarFiltros = () => {
+    setBusqueda('')
+    setFiltroTipo('')
+    setFiltroEstado('')
+    setFiltroFinca('')
+    setFiltroFechaDesde('')
+    setFiltroFechaHasta('')
+    setPaginaActual(1)
+  }
+
+  useEffect(() => {
+    setPaginaActual(1)
+  }, [subTab, busqueda, filtroTipo, filtroEstado, filtroFinca, filtroFechaDesde, filtroFechaHasta, ordenContratos, diasProximos])
+
+  const coincideFiltros = useCallback((n: Negociacion) => {
+    if (filtroTipo && n.tipo_negociacion !== filtroTipo) return false
+    if (filtroEstado && n.estado !== filtroEstado) return false
+    if (filtroFinca) {
+      const finca = n.lote?.parcela?.finca?.nombre?.trim() || ''
+      if (finca !== filtroFinca) return false
+    }
+    const fechaVenta = String(n.fecha_negociacion || '').slice(0, 10)
+    if (filtroFechaDesde && (!fechaVenta || fechaVenta < filtroFechaDesde)) return false
+    if (filtroFechaHasta && (!fechaVenta || fechaVenta > filtroFechaHasta)) return false
+
     const q = busqueda.trim().toLowerCase()
-    if (!q) return contratosCobrables
-    return contratosCobrables.filter((n) => {
-      const texto = [
-        n.codigo_negociacion,
-        nombreComprador(n),
-        n.comprador?.dpi,
-        n.comprador?.telefono,
-        nombreLote(n),
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase()
-      return texto.includes(q)
+    if (!q) return true
+
+    const texto = [
+      n.codigo_negociacion,
+      nombreComprador(n),
+      n.comprador?.nombre_completo,
+      n.comprador?.dpi,
+      n.comprador?.nit,
+      n.comprador?.telefono,
+      n.lote?.numero_lote,
+      n.lote?.codigo_unico,
+      n.lote?.parcela?.nombre,
+      n.lote?.parcela?.finca?.nombre,
+      n.observaciones,
+      n.tipo_negociacion,
+      n.estado,
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase()
+    return texto.includes(q)
+  }, [busqueda, filtroTipo, filtroEstado, filtroFinca, filtroFechaDesde, filtroFechaHasta])
+
+  const contratosFiltrados = useMemo(() => {
+    const lista = contratosCobrables.filter(coincideFiltros)
+    lista.sort((a, b) => {
+      if (ordenContratos === 'primeras') return Number(a.id) - Number(b.id)
+      if (ordenContratos === 'cliente') return nombreComprador(a).localeCompare(nombreComprador(b), 'es')
+      if (ordenContratos === 'saldo') return Number(b.saldo_capital_pendiente || 0) - Number(a.saldo_capital_pendiente || 0)
+      if (ordenContratos === 'precio') return Number(b.precio_final || 0) - Number(a.precio_final || 0)
+      return Number(b.id) - Number(a.id)
     })
-  }, [contratosCobrables, busqueda])
+    return lista
+  }, [contratosCobrables, coincideFiltros, ordenContratos])
 
   const vencidasFiltradas = useMemo(() => {
-    const q = busqueda.trim().toLowerCase()
-    if (!q) return cuotasVencidas
-    return cuotasVencidas.filter((item) => {
-      const n = item.negociacion
-      const texto = `${n.codigo_negociacion} ${nombreComprador(n)} ${n.comprador?.dpi || ''} ${nombreLote(n)}`.toLowerCase()
-      return texto.includes(q)
-    })
-  }, [cuotasVencidas, busqueda])
+    return cuotasVencidas.filter((item) => coincideFiltros(item.negociacion))
+  }, [cuotasVencidas, coincideFiltros])
 
   const proximasFiltradas = useMemo(() => {
-    const q = busqueda.trim().toLowerCase()
-    if (!q) return proximosVencimientos
-    return proximosVencimientos.filter((item) => {
-      const n = item.negociacion
-      const texto = `${n.codigo_negociacion} ${nombreComprador(n)} ${n.comprador?.dpi || ''} ${nombreLote(n)}`.toLowerCase()
-      return texto.includes(q)
-    })
-  }, [proximosVencimientos, busqueda])
+    return proximosVencimientos.filter((item) => coincideFiltros(item.negociacion))
+  }, [proximosVencimientos, coincideFiltros])
+
+  const contratosPaginados = useMemo(() => {
+    const inicio = (paginaActual - 1) * registrosPorPagina
+    return contratosFiltrados.slice(inicio, inicio + registrosPorPagina)
+  }, [contratosFiltrados, paginaActual, registrosPorPagina])
+
+  const vencidasPaginadas = useMemo(() => {
+    const inicio = (paginaActual - 1) * registrosPorPagina
+    return vencidasFiltradas.slice(inicio, inicio + registrosPorPagina)
+  }, [vencidasFiltradas, paginaActual, registrosPorPagina])
+
+  const proximasPaginadas = useMemo(() => {
+    const inicio = (paginaActual - 1) * registrosPorPagina
+    return proximasFiltradas.slice(inicio, inicio + registrosPorPagina)
+  }, [proximasFiltradas, paginaActual, registrosPorPagina])
+
+  const handleCambiarRegistrosPorPagina = (valor: string) => {
+    setRegistrosPorPagina(Number(valor) || 10)
+    setPaginaActual(1)
+  }
 
   const abrirCobro = async (neg: Negociacion) => {
     if (!cajaActual?.id) {
@@ -546,13 +621,13 @@ export function CobrosTerrenosPanel({
             </TabsTrigger>
           </TabsList>
 
-          <div className="flex items-center gap-2 w-full lg:w-96">
+          <div className="flex items-center gap-2 w-full lg:w-[420px]">
             <div className="relative flex-1">
               <MagnifyingGlass size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
-                placeholder="Buscar contrato, cliente, DPI o lote..."
+                placeholder="Buscar por contrato, cliente, DPI, NIT, tel., lote, finca..."
                 className="pl-9 pr-8 h-9 text-sm"
               />
               {busqueda && (
@@ -568,6 +643,158 @@ export function CobrosTerrenosPanel({
             <Button variant="outline" size="icon" className="h-9 w-9 shrink-0" onClick={cargarContratos} title="Actualizar cartera">
               <ArrowsClockwise size={16} className={loading ? 'animate-spin' : ''} />
             </Button>
+          </div>
+        </div>
+
+        {/* Barra de filtros avanzados */}
+        <div className="rounded-lg border bg-card p-3 space-y-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs text-muted-foreground mr-1 inline-flex items-center gap-1">
+              <Funnel size={13} /> Tipo:
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant={filtroTipo === '' ? 'default' : 'outline'}
+              className="h-7 text-xs px-2.5"
+              onClick={() => setFiltroTipo('')}
+            >
+              Todos ({contratosCobrables.length})
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={filtroTipo === 'credito' ? 'default' : 'outline'}
+              className={`h-7 text-xs px-2.5 ${filtroTipo === 'credito' ? 'bg-violet-600 hover:bg-violet-700 text-white' : 'border-violet-500/40 text-violet-800 dark:text-violet-200'}`}
+              onClick={() => setFiltroTipo(filtroTipo === 'credito' ? '' : 'credito')}
+            >
+              A plazo ({contratosCobrables.filter((n) => n.tipo_negociacion === 'credito').length})
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={filtroTipo === 'contado' ? 'default' : 'outline'}
+              className={`h-7 text-xs px-2.5 ${filtroTipo === 'contado' ? 'bg-sky-600 hover:bg-sky-700 text-white' : 'border-sky-500/40 text-sky-800 dark:text-sky-200'}`}
+              onClick={() => setFiltroTipo(filtroTipo === 'contado' ? '' : 'contado')}
+            >
+              Contado ({contratosCobrables.filter((n) => n.tipo_negociacion === 'contado').length})
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={filtroTipo === 'reserva' ? 'default' : 'outline'}
+              className="h-7 text-xs px-2.5"
+              onClick={() => setFiltroTipo(filtroTipo === 'reserva' ? '' : 'reserva')}
+            >
+              Reserva ({contratosCobrables.filter((n) => n.tipo_negociacion === 'reserva').length})
+            </Button>
+
+            <span className="text-muted-foreground/40 mx-1 hidden sm:inline">|</span>
+
+            <span className="text-xs text-muted-foreground mr-1">Estado:</span>
+            <Button
+              type="button"
+              size="sm"
+              variant={filtroEstado === '' ? 'secondary' : 'ghost'}
+              className="h-7 text-xs px-2"
+              onClick={() => setFiltroEstado('')}
+            >
+              Cualquiera
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={filtroEstado === 'activa' ? 'default' : 'ghost'}
+              className={`h-7 text-xs px-2 ${filtroEstado === 'activa' ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'text-emerald-700 dark:text-emerald-400'}`}
+              onClick={() => setFiltroEstado(filtroEstado === 'activa' ? '' : 'activa')}
+            >
+              Al Día
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={filtroEstado === 'en_mora' ? 'default' : 'ghost'}
+              className={`h-7 text-xs px-2 ${filtroEstado === 'en_mora' ? 'bg-red-600 hover:bg-red-700 text-white' : 'text-red-700 dark:text-red-400'}`}
+              onClick={() => setFiltroEstado(filtroEstado === 'en_mora' ? '' : 'en_mora')}
+            >
+              En Mora
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={filtroEstado === 'reservada' ? 'default' : 'ghost'}
+              className={`h-7 text-xs px-2 ${filtroEstado === 'reservada' ? 'bg-amber-600 hover:bg-amber-700 text-white' : 'text-amber-700 dark:text-amber-400'}`}
+              onClick={() => setFiltroEstado(filtroEstado === 'reservada' ? '' : 'reservada')}
+            >
+              Reservado
+            </Button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-border/50">
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs text-muted-foreground">Finca:</span>
+              <Select value={filtroFinca || '__all__'} onValueChange={(v) => setFiltroFinca(v === '__all__' ? '' : v)}>
+                <SelectTrigger className="h-8 w-[180px] text-xs">
+                  <SelectValue placeholder="Todas las fincas" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">Todas las fincas</SelectItem>
+                  {fincasDisponibles.map((f) => (
+                    <SelectItem key={f} value={f}>{f}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs text-muted-foreground">Venta desde:</span>
+              <Input
+                type="date"
+                value={filtroFechaDesde}
+                onChange={(e) => setFiltroFechaDesde(e.target.value)}
+                className="h-8 w-[138px] text-xs"
+              />
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs text-muted-foreground">Hasta:</span>
+              <Input
+                type="date"
+                value={filtroFechaHasta}
+                onChange={(e) => setFiltroFechaHasta(e.target.value)}
+                className="h-8 w-[138px] text-xs"
+              />
+            </div>
+
+            {subTab === 'general' && (
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs text-muted-foreground">Ordenar:</span>
+                <Select value={ordenContratos} onValueChange={(v) => setOrdenContratos(v as any)}>
+                  <SelectTrigger className="h-8 w-[165px] text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="recientes">Más recientes</SelectItem>
+                    <SelectItem value="primeras">Más antiguos</SelectItem>
+                    <SelectItem value="cliente">Cliente (A - Z)</SelectItem>
+                    <SelectItem value="saldo">Mayor saldo pendiente</SelectItem>
+                    <SelectItem value="precio">Mayor precio final</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            {hayFiltrosActivos && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={limpiarFiltros}
+                className="h-8 text-xs px-2.5 text-muted-foreground hover:text-foreground ml-auto"
+              >
+                <XCircle size={14} className="mr-1" /> Limpiar filtros
+              </Button>
+            )}
           </div>
         </div>
 
@@ -589,7 +816,7 @@ export function CobrosTerrenosPanel({
                 <>
                   {/* Móvil */}
                   <div className="md:hidden divide-y">
-                    {contratosFiltrados.map((neg) => {
+                    {contratosPaginados.map((neg) => {
                       const pct = porcentajeProgreso(neg)
                       return (
                         <div key={neg.id} className="p-3.5 space-y-2.5">
@@ -655,7 +882,7 @@ export function CobrosTerrenosPanel({
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {contratosFiltrados.map((neg) => {
+                        {contratosPaginados.map((neg) => {
                           const pct = porcentajeProgreso(neg)
                           return (
                             <TableRow key={neg.id}>
@@ -734,6 +961,14 @@ export function CobrosTerrenosPanel({
                       </TableBody>
                     </Table>
                   </div>
+                  <DataTablePagination
+                    totalRegistros={contratosFiltrados.length}
+                    paginaActual={paginaActual}
+                    registrosPorPagina={registrosPorPagina}
+                    onCambiarPagina={setPaginaActual}
+                    onCambiarRegistrosPorPagina={handleCambiarRegistrosPorPagina}
+                    opcionesPorPagina={[10, 20, 100]}
+                  />
                 </>
               )}
             </CardContent>
@@ -771,7 +1006,7 @@ export function CobrosTerrenosPanel({
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {vencidasFiltradas.map((item) => (
+                      {vencidasPaginadas.map((item) => (
                         <TableRow key={`${item.negociacion.id}-${item.cuotaId}`}>
                           <TableCell className="whitespace-nowrap">
                             <span className="font-mono text-xs font-bold text-primary block">
@@ -816,6 +1051,14 @@ export function CobrosTerrenosPanel({
                       ))}
                     </TableBody>
                   </Table>
+                  <DataTablePagination
+                    totalRegistros={vencidasFiltradas.length}
+                    paginaActual={paginaActual}
+                    registrosPorPagina={registrosPorPagina}
+                    onCambiarPagina={setPaginaActual}
+                    onCambiarRegistrosPorPagina={handleCambiarRegistrosPorPagina}
+                    opcionesPorPagina={[10, 20, 100]}
+                  />
                 </div>
               )}
             </CardContent>
@@ -868,7 +1111,7 @@ export function CobrosTerrenosPanel({
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {proximasFiltradas.map((item) => (
+                      {proximasPaginadas.map((item) => (
                         <TableRow key={`${item.negociacion.id}-${item.cuotaId}`}>
                           <TableCell className="whitespace-nowrap">
                             <span className="font-mono text-xs font-bold text-primary block">
@@ -908,6 +1151,14 @@ export function CobrosTerrenosPanel({
                       ))}
                     </TableBody>
                   </Table>
+                  <DataTablePagination
+                    totalRegistros={proximasFiltradas.length}
+                    paginaActual={paginaActual}
+                    registrosPorPagina={registrosPorPagina}
+                    onCambiarPagina={setPaginaActual}
+                    onCambiarRegistrosPorPagina={handleCambiarRegistrosPorPagina}
+                    opcionesPorPagina={[10, 20, 100]}
+                  />
                 </div>
               )}
             </CardContent>

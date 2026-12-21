@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { DataTablePagination } from '@/components/ui/DataTablePagination'
 import { MoneyDisplay } from '@/components/MoneyDisplay'
 import { StatusBadge } from '@/components/StatusBadge'
 import { 
@@ -2116,6 +2117,14 @@ function VistaCierre({
 }
 
 function VistaHistorial({ historial, simboloMoneda, onVolver }: any) {
+  const [pagina, setPagina] = useState(1)
+  const [porPagina, setPorPagina] = useState(10)
+  const historialPaginado = historial.slice((pagina - 1) * porPagina, pagina * porPagina)
+
+  useEffect(() => {
+    setPagina(1)
+  }, [historial.length])
+
   return (
     <div className="space-y-4">
       <div className="page-toolbar">
@@ -2130,7 +2139,7 @@ function VistaHistorial({ historial, simboloMoneda, onVolver }: any) {
           <div className="md:hidden divide-y">
             {historial.length === 0 ? (
               <p className="text-center text-muted-foreground py-8 text-sm">No hay registros de cierre</p>
-            ) : historial.map((caja: Caja) => (
+            ) : historialPaginado.map((caja: Caja) => (
               <div key={caja.id} className="p-3 space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -2181,9 +2190,9 @@ function VistaHistorial({ historial, simboloMoneda, onVolver }: any) {
                   </TableCell>
                 </TableRow>
               ) : (
-                historial.map((caja: Caja, idx: number) => (
+                historialPaginado.map((caja: Caja, idx: number) => (
                   <TableRow key={caja.id}>
-                    <TableCell>{idx + 1}</TableCell>
+                    <TableCell>{(pagina - 1) * porPagina + idx + 1}</TableCell>
                     <TableCell className="font-medium">{caja.user_id}</TableCell>
                     <TableCell>{format(new Date(caja.fecha_apertura), "dd/MM/yyyy")}</TableCell>
                     <TableCell>{simboloMoneda}{Number(caja.saldo_inicial).toFixed(2)}</TableCell>
@@ -2212,6 +2221,16 @@ function VistaHistorial({ historial, simboloMoneda, onVolver }: any) {
             </TableBody>
           </Table>
           </div>
+          <DataTablePagination
+            totalRegistros={historial.length}
+            paginaActual={pagina}
+            registrosPorPagina={porPagina}
+            onCambiarPagina={setPagina}
+            onCambiarRegistrosPorPagina={(valor) => {
+              setPorPagina(Number(valor))
+              setPagina(1)
+            }}
+          />
         </CardContent>
       </Card>
     </div>

@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { TableSkeleton } from '@/components/ui/TableSkeleton'
+import { DataTablePagination } from '@/components/ui/DataTablePagination'
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { Plus, TreeStructure, Compass, Camera, Trash, Pencil, Power, WarningCircle, MapPin, ShareNetwork, User, CaretLeft, CaretRight, CaretDown, CurrencyDollar, FileText } from '@phosphor-icons/react'
 import { toast } from 'sonner'
@@ -106,6 +107,8 @@ export function FincasModule({ userSession, abrirCompra = false }: FincasModuleP
   const [panel, setPanel] = useState<'inventario' | 'compra'>(abrirCompra ? 'compra' : 'inventario')
   const [partesLote, setPartesLote] = useState<PartesLote>(partesVacias)
   const [fincas, setFincas] = useState<Finca[]>([])
+  const [paginaFincas, setPaginaFincas] = useState(1)
+  const [fincasPorPagina, setFincasPorPagina] = useState(10)
   const [fincaSeleccionada, setFincaSeleccionada] = useState<Finca | null>(null)
   const [parcelaSeleccionada, setParcelaSeleccionada] = useState<Parcela | null>(null)
   const [lotes, setLotes] = useState<Lote[]>([])
@@ -115,6 +118,11 @@ export function FincasModule({ userSession, abrirCompra = false }: FincasModuleP
   const [filtroEstado, setFiltroEstado] = useState<string>('todos')
   const [pasoLote, setPasoLote] = useState(0)
   const [vendedores, setVendedores] = useState<Array<{ id: number; nombre: string; username: string; rol: string }>>([])
+  const fincasPaginadas = fincas.slice((paginaFincas - 1) * fincasPorPagina, paginaFincas * fincasPorPagina)
+
+  useEffect(() => {
+    setPaginaFincas(1)
+  }, [fincas.length])
 
   // Modales
   const [modalFinca, setModalFinca] = useState(false)
@@ -834,7 +842,7 @@ export function FincasModule({ userSession, abrirCompra = false }: FincasModuleP
           ))
         ) : fincas.length === 0 ? (
           <p className="text-center text-muted-foreground py-6 text-sm">No hay fincas registradas.</p>
-        ) : fincas.map((finca) => {
+        ) : fincasPaginadas.map((finca) => {
           const isSelected = fincaSeleccionada?.id === finca.id
           const inactiva = finca.activo === false
           return (
@@ -925,7 +933,7 @@ export function FincasModule({ userSession, abrirCompra = false }: FincasModuleP
                   No hay fincas registradas.
                 </TableCell>
               </TableRow>
-            ) : fincas.map((finca) => {
+            ) : fincasPaginadas.map((finca) => {
               const isSelected = fincaSeleccionada?.id === finca.id
               const inactiva = finca.activo === false
               return (
@@ -987,6 +995,16 @@ export function FincasModule({ userSession, abrirCompra = false }: FincasModuleP
           </TableBody>
         </Table>
       </div>
+      <DataTablePagination
+        totalRegistros={fincas.length}
+        paginaActual={paginaFincas}
+        registrosPorPagina={fincasPorPagina}
+        onCambiarPagina={setPaginaFincas}
+        onCambiarRegistrosPorPagina={(valor) => {
+          setFincasPorPagina(Number(valor))
+          setPaginaFincas(1)
+        }}
+      />
 
       {/* Contenedor Principal: Parcelas y Grid de Lotes */}
       {fincaSeleccionada && (

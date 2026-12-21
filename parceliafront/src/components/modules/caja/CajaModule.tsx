@@ -35,6 +35,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Badge } from "@/components/ui/badge"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Permiso, usePermissions } from '@/hooks/use-permissions'
+import { CobrosTerrenosPanel } from './CobrosTerrenosPanel'
 
 interface UserSession {
   username: string
@@ -124,6 +125,8 @@ export function CajaModule({ userSession }: CajaModuleProps) {
   const [movCajaEditando, setMovCajaEditando] = useState<MovimientoCaja | null>(null)
   const [formEditCajaMov, setFormEditCajaMov] = useState({ concepto: '', monto: '' })
   const [guardandoEditCajaMov, setGuardandoEditCajaMov] = useState(false)
+  const [tabCajaCobros, setTabCajaCobros] = useState<'cobros' | 'caja'>('cobros')
+  const [conteoCuotasVencidas, setConteoCuotasVencidas] = useState(0)
 
   // ===== CARGA DE DATOS =====
   const loadDenominaciones = useCallback(async () => {
@@ -997,8 +1000,52 @@ export function CajaModule({ userSession }: CajaModuleProps) {
         </Alert>
       )}
 
+      {/* Selector principal entre Cobros de Terrenos y Mi Caja */}
+      {vistaActual === 'dashboard' && !modoVisualizacion && (
+        <div className="flex flex-wrap items-center gap-2 border-b pb-3">
+          <Button
+            type="button"
+            variant={tabCajaCobros === 'cobros' ? 'default' : 'outline'}
+            size="sm"
+            onClick={() => setTabCajaCobros('cobros')}
+            className={`gap-2 ${tabCajaCobros === 'cobros' ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : ''}`}
+          >
+            <Receipt size={16} />
+            Cobros y Cuotas
+            {conteoCuotasVencidas > 0 && (
+              <Badge variant="destructive" className="h-5 px-1.5 text-[11px]">
+                {conteoCuotasVencidas}
+              </Badge>
+            )}
+          </Button>
+          <Button
+            type="button"
+            variant={tabCajaCobros === 'caja' ? 'default' : 'outline'}
+            size="sm"
+            onClick={() => setTabCajaCobros('caja')}
+            className="gap-2"
+          >
+            <Wallet size={16} />
+            Mi Caja ({cajaActual ? 'Abierta' : 'Cerrada'})
+          </Button>
+        </div>
+      )}
+
       {/* Contenido según la vista actual */}
-      {vistaActual === 'dashboard' && !modoVisualizacion && <VistaDashboard 
+      {vistaActual === 'dashboard' && !modoVisualizacion && tabCajaCobros === 'cobros' && (
+        <CobrosTerrenosPanel
+          cajaActual={cajaActual}
+          simboloMoneda={simboloMoneda}
+          onIrAAbrirCaja={() => setVistaActual('apertura')}
+          onPagoRegistrado={() => {
+            checkEstado()
+            if (canManageOtherCashRegisters) loadCajasAbiertas()
+          }}
+          onConteoVencidasChange={setConteoCuotasVencidas}
+        />
+      )}
+
+      {vistaActual === 'dashboard' && !modoVisualizacion && tabCajaCobros === 'caja' && <VistaDashboard 
         cajaActual={cajaActual}
         movimientos={movimientos}
         totalIngresos={totalIngresos}

@@ -1234,12 +1234,7 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
                     </div>
                   </div>
                   <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 pt-1">
-                    {neg.estado !== 'rescindida' && !contadoYaCobrado(neg) && (
-                      <Button size="sm" variant="default" onClick={() => abrirPago(neg)} className="col-span-2 sm:col-span-1 h-9 gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-xs">
-                        <Wallet size={15} /> Cobrar / Registrar Pago
-                      </Button>
-                    )}
-                    <Button size="sm" variant="outline" onClick={() => abrirEstadoCuenta(neg, 'kardex')} className="h-8.5 gap-1.5 text-xs font-medium" title="Reimprimir tickets y recibos de pago">
+                    <Button size="sm" variant="default" onClick={() => abrirEstadoCuenta(neg, 'kardex')} className="h-8.5 gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-medium" title="Reimprimir tickets y recibos de pago">
                       <Printer size={15} /> Recibos / Ticket
                     </Button>
                     <Button size="sm" variant="outline" onClick={() => abrirEstadoCuenta(neg, 'plan')} className="h-8.5 gap-1.5 text-xs font-medium">
@@ -1352,14 +1347,9 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
                         {neg.estado === 'rescindida' && <Badge variant="outline">Rescindida</Badge>}
                       </td>
                       <td className="py-3 px-3 text-right sticky right-0 z-10 bg-card/95 backdrop-blur-sm border-l border-border/60 shadow-[-8px_0_16px_-8px_rgba(0,0,0,0.08)]">
-                        <div className="flex flex-col items-end gap-1.5 min-w-[195px]">
+                        <div className="flex flex-col items-end gap-1.5 min-w-[180px]">
                           <div className="flex items-center justify-end gap-1.5 w-full">
-                            {neg.estado !== 'rescindida' && !contadoYaCobrado(neg) && (
-                              <Button size="sm" onClick={() => abrirPago(neg)} className="h-8 gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-xs flex-1 justify-center">
-                                <Wallet size={14} /> Cobrar
-                              </Button>
-                            )}
-                            <Button size="sm" variant="outline" onClick={() => abrirEstadoCuenta(neg)} className="h-8 gap-1 text-xs">
+                            <Button size="sm" variant="outline" onClick={() => abrirEstadoCuenta(neg)} className="h-8 gap-1 text-xs flex-1 justify-center">
                               <Receipt size={14} /> Estado Cuenta
                             </Button>
                           </div>

@@ -27,6 +27,7 @@ export default defineConfig({
     sparkPlugin() as PluginOption,
   ],
   resolve: {
+    dedupe: ['react', 'react-dom'],
     alias: {
       '@': resolve(projectRoot, 'src')
     }

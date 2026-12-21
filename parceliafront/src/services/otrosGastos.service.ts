@@ -76,6 +76,8 @@ class OtrosGastosService {
     tipo?: string
     mes?: number
     anio?: number
+    fecha_inicio?: string
+    fecha_fin?: string
     per_page?: number | string
     page?: number
     user_id?: number
@@ -87,6 +89,8 @@ class OtrosGastosService {
     if (params?.tipo) q.append('tipo', params.tipo)
     if (params?.mes !== undefined) q.append('mes', String(params.mes))
     if (params?.anio !== undefined) q.append('anio', String(params.anio))
+    if (params?.fecha_inicio) q.append('fecha_inicio', params.fecha_inicio)
+    if (params?.fecha_fin) q.append('fecha_fin', params.fecha_fin)
     if (params?.per_page) q.append('per_page', String(params.per_page))
     if (params?.page) q.append('page', String(params.page))
     if (params?.user_id) q.append('user_id', String(params.user_id))

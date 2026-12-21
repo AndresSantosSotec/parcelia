@@ -203,10 +203,12 @@ export function UsuariosModule({
     vendedor: 'Vendedor',
   }
 
-  const getInitials = (nombre: string) => {
-    return nombre
-      .split(' ')
-      .map(n => n[0])
+  const getInitials = (nombre?: string | null) => {
+    const texto = (nombre || '').trim()
+    if (!texto) return 'US'
+    return texto
+      .split(/\s+/)
+      .map(n => n[0] || '')
       .join('')
       .toUpperCase()
       .slice(0, 2)
@@ -431,12 +433,12 @@ export function UsuariosModule({
                               "text-sm font-medium",
                               usuario.activo ? "bg-primary/20 text-primary" : "bg-muted text-muted-foreground"
                             )}>
-                              {getInitials(usuario.nombre)}
+                              {getInitials(usuario.nombre || (usuario as any).name)}
                             </AvatarFallback>
                           </Avatar>
                           <div>
-                            <p className="font-medium">{usuario.nombre}</p>
-                            <p className="text-xs text-muted-foreground">@{usuario.username || usuario.email.split('@')[0]}</p>
+                            <p className="font-medium">{usuario.nombre || (usuario as any).name || 'Sin nombre'}</p>
+                            <p className="text-xs text-muted-foreground">@{usuario.username || usuario.email?.split('@')[0] || 'usuario'}</p>
                           </div>
                         </div>
                       </td>

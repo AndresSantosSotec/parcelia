@@ -193,6 +193,11 @@ class OtrosGastosController extends Controller
         // Resumen totales
         $totales = OtroGastoMovimiento::where('estado', 'aplicado')
             ->when(!$canSeeAll, fn($q) => $q->where('user_id', $user->id))
+            ->when($canSeeAll && $request->filled('user_id'), fn($q) => $q->where('user_id', $request->user_id))
+            ->when($request->filled('tipo'), fn($q) => $q->where('tipo', $request->tipo))
+            ->when($request->filled('otro_gasto_tipo_id'), fn($q) => $q->where('otro_gasto_tipo_id', $request->otro_gasto_tipo_id))
+            ->when($request->filled('fecha_inicio'), fn($q) => $q->whereDate('fecha', '>=', $request->fecha_inicio))
+            ->when($request->filled('fecha_fin'), fn($q) => $q->whereDate('fecha', '<=', $request->fecha_fin))
             ->when($request->filled('mes') && $request->filled('anio'), fn($q) =>
                 $q->whereMonth('fecha', $request->mes)->whereYear('fecha', $request->anio))
             ->selectRaw("

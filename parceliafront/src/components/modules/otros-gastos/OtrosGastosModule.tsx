@@ -20,6 +20,11 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog'
 import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover'
+import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -54,6 +59,8 @@ import {
   CalendarBlank,
   CaretLeft,
   CaretRight,
+  CaretDown,
+  Check,
   MagnifyingGlass,
   X,
 } from '@phosphor-icons/react'
@@ -81,6 +88,127 @@ const MESES = [
   'Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre',
 ]
 
+function TipoGastoCombobox({
+  tipos,
+  value,
+  onChange,
+  placeholder = 'Selecciona o busca tipo...',
+  soloActivos = true,
+}: {
+  tipos: OtroGastoTipo[]
+  value: string
+  onChange: (val: string) => void
+  placeholder?: string
+  soloActivos?: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const [busqueda, setBusqueda] = useState('')
+
+  const listaBase = useMemo(
+    () => (soloActivos ? tipos.filter((t) => t.activo) : tipos),
+    [tipos, soloActivos]
+  )
+
+  const seleccionado = useMemo(
+    () => listaBase.find((t) => String(t.id) === value) || tipos.find((t) => String(t.id) === value),
+    [listaBase, tipos, value]
+  )
+
+  const filtrados = useMemo(() => {
+    const q = busqueda.trim().toLowerCase()
+    if (!q) return listaBase
+    return listaBase.filter((t) =>
+      `${t.nombre} ${t.grupo ?? ''} ${t.nomenclatura ?? ''} ${t.tipo}`.toLowerCase().includes(q)
+    )
+  }, [listaBase, busqueda])
+
+  return (
+    <Popover open={open} onOpenChange={(v) => { setOpen(v); if (!v) setBusqueda('') }}>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          role="combobox"
+          aria-expanded={open}
+          className="w-full justify-between font-normal h-9 px-3 text-sm"
+        >
+          {seleccionado ? (
+            <span className="flex items-center gap-2 truncate">
+              {seleccionado.tipo === 'ingreso'
+                ? <ArrowUp className="h-3.5 w-3.5 shrink-0 text-green-500" />
+                : <ArrowDown className="h-3.5 w-3.5 shrink-0 text-red-500" />}
+              <span className="truncate">{seleccionado.nombre}</span>
+              {seleccionado.grupo && (
+                <span className="text-xs text-muted-foreground truncate">({seleccionado.grupo})</span>
+              )}
+            </span>
+          ) : (
+            <span className="text-muted-foreground truncate">{placeholder}</span>
+          )}
+          <CaretDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        className="w-[var(--radix-popover-trigger-width)] min-w-[260px] p-0"
+        onWheel={(e) => e.stopPropagation()}
+      >
+        <div className="p-2 border-b flex items-center gap-2">
+          <MagnifyingGlass className="h-4 w-4 text-muted-foreground shrink-0" />
+          <Input
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            placeholder="Escribir para buscar ingreso o egreso..."
+            className="h-8 border-0 p-0 shadow-none focus-visible:ring-0 text-sm"
+            autoFocus
+          />
+          {busqueda && (
+            <button
+              type="button"
+              onClick={() => setBusqueda('')}
+              className="text-muted-foreground hover:text-foreground"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+        <div className="max-h-60 overflow-y-auto p-1">
+          {filtrados.length === 0 ? (
+            <p className="py-4 text-center text-xs text-muted-foreground">
+              No se encontraron tipos con &ldquo;{busqueda}&rdquo;
+            </p>
+          ) : (
+            filtrados.map((t) => {
+              const selected = String(t.id) === value
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => {
+                    onChange(String(t.id))
+                    setOpen(false)
+                    setBusqueda('')
+                  }}
+                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 text-left text-sm rounded-sm hover:bg-accent hover:text-accent-foreground ${selected ? 'bg-accent/60 font-medium' : ''}`}
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    {t.tipo === 'ingreso'
+                      ? <ArrowUp className="h-3.5 w-3.5 shrink-0 text-green-500" />
+                      : <ArrowDown className="h-3.5 w-3.5 shrink-0 text-red-500" />}
+                    <span className="truncate">{t.nombre}</span>
+                    {t.grupo && <span className="text-xs text-muted-foreground truncate">({t.grupo})</span>}
+                  </span>
+                  {selected && <Check className="h-3.5 w-3.5 shrink-0 text-primary" />}
+                </button>
+              )
+            })
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
 // ─── Componente principal ─────────────────────────────────────────────────────
 
 export function OtrosGastosModule({ userSession }: { userSession?: any } = {}) {
@@ -88,9 +216,23 @@ export function OtrosGastosModule({ userSession }: { userSession?: any } = {}) {
   const now = new Date()
   const [tab, setTab] = useState<'movimientos' | 'catalogo'>('movimientos')
 
-  // ── Filtros de mes ────────────────────────────────────────────────────────
+  // ── Filtros de mes o rango de fechas ───────────────────────────────────────
+  const [modoFecha, setModoFecha] = useState<'mes' | 'rango'>('mes')
   const [mes, setMes] = useState(now.getMonth() + 1)
   const [anio, setAnio] = useState(now.getFullYear())
+  const [fechaInicio, setFechaInicio] = useState(() =>
+    format(new Date(now.getFullYear(), now.getMonth(), 1), 'yyyy-MM-dd')
+  )
+  const [fechaFin, setFechaFin] = useState(() => format(now, 'yyyy-MM-dd'))
+
+  const periodoTexto = useMemo(() => {
+    if (modoFecha === 'rango') {
+      const fIni = fechaInicio ? format(new Date(`${fechaInicio}T00:00:00`), 'dd/MM/yyyy') : 'inicio'
+      const fFin = fechaFin ? format(new Date(`${fechaFin}T00:00:00`), 'dd/MM/yyyy') : 'hoy'
+      return `del ${fIni} al ${fFin}`
+    }
+    return `de ${MESES[mes - 1]} ${anio}`
+  }, [modoFecha, mes, anio, fechaInicio, fechaFin])
 
   const irMesAnterior = () => {
     if (mes === 1) { setMes(12); setAnio(a => a - 1) }
@@ -278,8 +420,9 @@ export function OtrosGastosModule({ userSession }: { userSession?: any } = {}) {
     try {
       const perPageVal = filtroTamanoPagina === 'all' ? 1000 : Number(filtroTamanoPagina)
       const res = await otrosGastosService.listarMovimientos({
-        mes,
-        anio,
+        ...(modoFecha === 'rango'
+          ? { fecha_inicio: fechaInicio || undefined, fecha_fin: fechaFin || undefined }
+          : { mes, anio }),
         page: filtroTamanoPagina === 'all' || buscando ? 1 : pagina,
         per_page: perPageVal,
         tipo: filtroTipoMov === 'todos' ? undefined : filtroTipoMov,
@@ -321,10 +464,10 @@ export function OtrosGastosModule({ userSession }: { userSession?: any } = {}) {
     } finally {
       setLoadingMovs(false)
     }
-  }, [mes, anio, pagina, filtroTipoMov, filtroTamanoPagina, buscando, buscarDebounced])
+  }, [modoFecha, mes, anio, fechaInicio, fechaFin, pagina, filtroTipoMov, filtroTamanoPagina, buscando, buscarDebounced])
 
   useEffect(() => { cargarTipos() }, [cargarTipos])
-  useEffect(() => { setPagina(1) }, [mes, anio, filtroTipoMov])
+  useEffect(() => { setPagina(1) }, [modoFecha, mes, anio, fechaInicio, fechaFin, filtroTipoMov])
   useEffect(() => { cargarMovimientos() }, [cargarMovimientos])
 
   // ── Guardar movimiento ────────────────────────────────────────────────────
@@ -488,19 +631,91 @@ export function OtrosGastosModule({ userSession }: { userSession?: any } = {}) {
 
         {/* ── TAB: MOVIMIENTOS ─────────────────────────────────────────────── */}
         <TabsContent value="movimientos" className="space-y-4 mt-4">
-          {/* Navegador de mes */}
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-1 bg-muted rounded-lg p-1">
-              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={irMesAnterior}>
-                <CaretLeft className="h-4 w-4" />
+          {/* Navegador de mes o intervalo de fechas */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="inline-flex items-center rounded-lg bg-muted p-1">
+              <Button
+                type="button"
+                variant={modoFecha === 'mes' ? 'secondary' : 'ghost'}
+                size="sm"
+                className={`h-7 px-2.5 text-xs ${modoFecha === 'mes' ? 'bg-background shadow-xs font-semibold' : ''}`}
+                onClick={() => setModoFecha('mes')}
+              >
+                Por mes
               </Button>
-              <span className="px-3 text-sm font-semibold min-w-[130px] text-center">
-                {MESES[mes - 1]} {anio}
-              </span>
-              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={irMesSiguiente}>
-                <CaretRight className="h-4 w-4" />
+              <Button
+                type="button"
+                variant={modoFecha === 'rango' ? 'secondary' : 'ghost'}
+                size="sm"
+                className={`h-7 px-2.5 text-xs ${modoFecha === 'rango' ? 'bg-background shadow-xs font-semibold' : ''}`}
+                onClick={() => setModoFecha('rango')}
+              >
+                Intervalo
               </Button>
             </div>
+
+            {modoFecha === 'mes' ? (
+              <div className="flex items-center gap-1 bg-muted rounded-lg p-1">
+                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={irMesAnterior}>
+                  <CaretLeft className="h-4 w-4" />
+                </Button>
+                <span className="px-3 text-sm font-semibold min-w-[130px] text-center">
+                  {MESES[mes - 1]} {anio}
+                </span>
+                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={irMesSiguiente}>
+                  <CaretRight className="h-4 w-4" />
+                </Button>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2 bg-muted/60 border rounded-lg px-2.5 py-1.5">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground">Desde</span>
+                  <Input
+                    type="date"
+                    value={fechaInicio}
+                    onChange={(e) => setFechaInicio(e.target.value)}
+                    className="h-7 w-[138px] text-xs bg-background"
+                  />
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground">Hasta</span>
+                  <Input
+                    type="date"
+                    value={fechaFin}
+                    onChange={(e) => setFechaFin(e.target.value)}
+                    className="h-7 w-[138px] text-xs bg-background"
+                  />
+                </div>
+                <div className="flex items-center gap-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-xs"
+                    onClick={() => {
+                      const hoy = new Date()
+                      setFechaInicio(format(new Date(hoy.getFullYear(), hoy.getMonth(), 1), 'yyyy-MM-dd'))
+                      setFechaFin(format(hoy, 'yyyy-MM-dd'))
+                    }}
+                  >
+                    Este mes
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-xs"
+                    onClick={() => {
+                      const hoy = new Date()
+                      setFechaInicio(`${hoy.getFullYear()}-01-01`)
+                      setFechaFin(format(hoy, 'yyyy-MM-dd'))
+                    }}
+                  >
+                    Este año
+                  </Button>
+                </div>
+              </div>
+            )}
 
             <Select value={filtroTipoMov} onValueChange={(v) => setFiltroTipoMov(v as any)}>
               <SelectTrigger className="w-36 h-9">
@@ -574,7 +789,7 @@ export function OtrosGastosModule({ userSession }: { userSession?: any } = {}) {
               <CardTitle className="text-sm font-medium text-muted-foreground">
                 {buscando
                   ? `${movsFiltrados.length} resultado${movsFiltrados.length === 1 ? '' : 's'}`
-                  : `${totalMovs} movimiento${totalMovs !== 1 ? 's' : ''} en ${MESES[mes - 1]} ${anio}`}
+                  : `${totalMovs} movimiento${totalMovs !== 1 ? 's' : ''} ${periodoTexto}`}
               </CardTitle>
             </CardHeader>
             {/* ── Vista Móvil: Cards compactos y legibles ── */}
@@ -591,7 +806,7 @@ export function OtrosGastosModule({ userSession }: { userSession?: any } = {}) {
                   <p>
                     {buscando
                       ? 'Ningún movimiento coincide con la búsqueda'
-                      : `Sin movimientos para ${MESES[mes - 1]} ${anio}`}
+                      : `Sin movimientos ${periodoTexto}`}
                   </p>
                 </div>
               ) : (
@@ -702,7 +917,7 @@ export function OtrosGastosModule({ userSession }: { userSession?: any } = {}) {
                         <p>
                           {buscando
                             ? 'Ningún movimiento coincide con la búsqueda'
-                            : `Sin movimientos para ${MESES[mes - 1]} ${anio}`}
+                            : `Sin movimientos ${periodoTexto}`}
                         </p>
                       </TableCell>
                     </TableRow>
@@ -778,7 +993,7 @@ export function OtrosGastosModule({ userSession }: { userSession?: any } = {}) {
             {filtroTamanoPagina === 'all' ? (
               <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-4 py-2.5 border-t bg-muted/20 text-xs text-muted-foreground">
                 <span>
-                  Mostrando todos los {movsFiltrados.length} movimientos de {MESES[mes - 1]} {anio} en una sola página
+                  Mostrando todos los {movsFiltrados.length} movimientos {periodoTexto} en una sola página
                 </span>
                 <span className="font-medium text-foreground">
                   {movsFiltrados.length === 1 ? '1 movimiento' : `${movsFiltrados.length} movimientos`}
@@ -892,30 +1107,16 @@ export function OtrosGastosModule({ userSession }: { userSession?: any } = {}) {
             {/* Tipo de gasto */}
             <div className="space-y-1.5">
               <Label>Tipo de Gasto *</Label>
-              <Select
+              <TipoGastoCombobox
+                tipos={tipos}
                 value={formMov.otro_gasto_tipo_id}
-                onValueChange={(v) => {
+                onChange={(v) => {
                   const t = tipos.find(x => String(x.id) === v)
                   setFormMov(f => ({ ...f, otro_gasto_tipo_id: v, concepto: t?.nombre ?? f.concepto }))
                 }}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecciona tipo..." />
-                </SelectTrigger>
-                <SelectContent>
-                  {tipos.filter(t => t.activo).map(t => (
-                    <SelectItem key={t.id} value={String(t.id)}>
-                      <span className="flex items-center gap-2">
-                        {t.tipo === 'ingreso'
-                          ? <ArrowUp className="h-3.5 w-3.5 text-green-500" />
-                          : <ArrowDown className="h-3.5 w-3.5 text-red-500" />}
-                        {t.nombre}
-                        {t.grupo && <span className="text-xs text-muted-foreground">({t.grupo})</span>}
-                      </span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                placeholder="Selecciona o escribe para buscar tipo..."
+                soloActivos
+              />
               {tipoMovSeleccionado && (
                 <p className="text-xs text-muted-foreground flex items-center gap-1">
                   {tipoMovSeleccionado.tipo === 'egreso'
@@ -1117,21 +1318,13 @@ export function OtrosGastosModule({ userSession }: { userSession?: any } = {}) {
           <div className="space-y-3.5 py-1">
             <div className="space-y-1.5">
               <Label>Categoría / Tipo *</Label>
-              <Select
+              <TipoGastoCombobox
+                tipos={tipos}
                 value={formEditMov.otro_gasto_tipo_id}
-                onValueChange={(val) => setFormEditMov(f => ({ ...f, otro_gasto_tipo_id: val }))}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Seleccionar categoría..." />
-                </SelectTrigger>
-                <SelectContent>
-                  {tipos.map(t => (
-                    <SelectItem key={t.id} value={String(t.id)}>
-                      {t.nombre} ({t.tipo})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                onChange={(val) => setFormEditMov(f => ({ ...f, otro_gasto_tipo_id: val }))}
+                placeholder="Seleccionar o buscar categoría..."
+                soloActivos={false}
+              />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

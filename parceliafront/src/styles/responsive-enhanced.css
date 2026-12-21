@@ -497,11 +497,16 @@ html, body, #root {
     align-items: flex-start;
     justify-content: space-between;
   }
+
+  .page-toolbar > :first-child {
+    flex: 1 1 16rem;
+    min-width: min(100%, 14rem);
+  }
 }
 
 .page-toolbar > :first-child {
-  flex: 1 1 16rem;
-  min-width: min(100%, 14rem);
+  width: 100%;
+  min-width: 0;
 }
 
 .page-toolbar h1 {

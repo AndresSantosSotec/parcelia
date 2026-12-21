@@ -67,7 +67,12 @@ class PlanesInteresPermisosSeeder extends Seeder
             $permisosAsignar = $this->obtenerPermisosPorRol($usuario->rol, $permisosModulo);
 
             if (!empty($permisosAsignar)) {
-                $usuario->assignDefaultPermissions($permisosAsignar);
+                $permissionIds = $permisosModulo
+                    ->filter(fn ($permiso) => in_array("{$permiso->modulo}.{$permiso->accion}", $permisosAsignar, true))
+                    ->pluck('id')
+                    ->toArray();
+
+                $usuario->permissions()->syncWithoutDetaching($permissionIds);
                 $this->command->line("  ✓ {$usuario->name} ({$usuario->rol})");
             }
         }

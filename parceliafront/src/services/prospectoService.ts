@@ -97,8 +97,13 @@ export const prospectoService = {
     if (filtros.busqueda) params.append('busqueda', filtros.busqueda)
 
     const query = params.toString() ? `?${params.toString()}` : ''
-    const res = await api.get<ProspectosResponse>(`/prospectos${query}`)
-    return res.data
+    const res = await api.get<Prospecto[]>(`/prospectos${query}`)
+    const cuerpo = res as ProspectosResponse & { data?: Prospecto[] }
+    return {
+      success: cuerpo.success,
+      data: Array.isArray(cuerpo.data) ? cuerpo.data : [],
+      estadisticas: cuerpo.estadisticas,
+    }
   },
 
   async getProspecto(id: number): Promise<{ success: boolean; data: Prospecto }> {

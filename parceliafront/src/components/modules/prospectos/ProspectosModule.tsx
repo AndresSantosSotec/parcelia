@@ -173,17 +173,17 @@ export function ProspectosModule({ userSession }: ProspectosModuleProps = {}) {
     apellidos: '',
     nombre_completo: '',
     dpi: '',
-    nit: 'CF',
-    fecha_nacimiento: '1990-01-01',
+    nit: '',
+    fecha_nacimiento: '',
     genero: 'masculino' as 'masculino' | 'femenino' | 'otro',
-    estado_civil: 'soltero',
-    profesion: 'comerciante',
+    estado_civil: '',
+    profesion: '',
     telefono: '',
     telefono_secundario: '',
     email: '',
-    direccion: 'Ciudad de Guatemala',
-    municipio: 'Guatemala',
-    departamento: 'Guatemala',
+    direccion: '',
+    municipio: '',
+    departamento: '',
     finca_id: '',
     lote_id: '',
     asesor_id: '',
@@ -418,17 +418,17 @@ export function ProspectosModule({ userSession }: ProspectosModuleProps = {}) {
       apellidos: '',
       nombre_completo: '',
       dpi: '',
-      nit: 'CF',
-      fecha_nacimiento: '1990-01-01',
+      nit: '',
+      fecha_nacimiento: '',
       genero: 'masculino',
-      estado_civil: 'soltero',
-      profesion: 'comerciante',
+      estado_civil: '',
+      profesion: '',
       telefono: '',
       telefono_secundario: '',
       email: '',
-      direccion: 'Ciudad de Guatemala',
-      municipio: 'Guatemala',
-      departamento: 'Guatemala',
+      direccion: '',
+      municipio: '',
+      departamento: '',
       finca_id: fincas[0] ? String(fincas[0].id) : '',
       lote_id: '',
       asesor_id: '',
@@ -438,11 +438,8 @@ export function ProspectosModule({ userSession }: ProspectosModuleProps = {}) {
       notas: '',
       fecha_proximo_contacto: '',
     })
-    const deptoGuate = departamentos.find(d => d.name.toLowerCase() === 'guatemala')
-    if (deptoGuate) {
-      setDepartamentoSeleccionadoId(deptoGuate.geonameId)
-      cargarMunicipios(deptoGuate.geonameId)
-    }
+    setDepartamentoSeleccionadoId(null)
+    setMunicipios([])
     setModalAbierto(true)
   }
 
@@ -613,7 +610,7 @@ export function ProspectosModule({ userSession }: ProspectosModuleProps = {}) {
       const partes = (p.nombre_completo || '').trim().split(/\s+/)
       if (partes.length === 1) {
         nombres = partes[0]
-        apellidos = 'López'
+        apellidos = ''
       } else if (partes.length === 2) {
         nombres = partes[0]
         apellidos = partes[1]
@@ -655,6 +652,10 @@ export function ProspectosModule({ userSession }: ProspectosModuleProps = {}) {
   // Ejecutar Conversión a Comprador Oficial
   const handleConvertirCliente = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!formConvertir.nombres.trim() || !formConvertir.apellidos.trim()) {
+      toast.error('Escribe nombres y apellidos antes de convertirlo en comprador.')
+      return
+    }
     if (!formConvertir.dpi || formConvertir.dpi.length !== 13) {
       toast.error('El DPI debe contener exactamente 13 dígitos numéricos.')
       return
@@ -682,6 +683,14 @@ export function ProspectosModule({ userSession }: ProspectosModuleProps = {}) {
       })
 
       const clienteCreado = resCliente.data?.data || resCliente.data
+
+      if (clienteCreado?.id) {
+        await prospectoService.updateProspecto(formConvertir.prospecto_id, {
+          cliente_id: clienteCreado.id,
+          nombres: formConvertir.nombres.trim(),
+          apellidos: formConvertir.apellidos.trim(),
+        })
+      }
 
       // 2. Marcar prospecto como ganado (cerrado exitosamente)
       await prospectoService.cambiarEstado(
@@ -1664,9 +1673,12 @@ export function ProspectosModule({ userSession }: ProspectosModuleProps = {}) {
                       onChange={e => setFormData({ ...formData, estado_civil: e.target.value })}
                       className="w-full h-10 px-3.5 text-xs rounded-xl border border-black/[0.08] dark:border-white/[0.1] bg-zinc-100/80 dark:bg-zinc-800/80 text-zinc-900 dark:text-white focus:outline-none focus:bg-white dark:focus:bg-zinc-900 focus:ring-4 focus:ring-emerald-500/15 focus:border-emerald-500"
                     >
+                      <option value="">Seleccione estado civil</option>
                       <option value="soltero">Soltero(a)</option>
                       <option value="casado">Casado(a)</option>
                       <option value="unido">Unido(a)</option>
+                      <option value="divorciado">Divorciado(a)</option>
+                      <option value="viudo">Viudo(a)</option>
                     </select>
                   </div>
                 </div>
@@ -2144,9 +2156,12 @@ export function ProspectosModule({ userSession }: ProspectosModuleProps = {}) {
                   onChange={e => setFormConvertir({ ...formConvertir, estado_civil: e.target.value })}
                   className="w-full h-10 px-3.5 text-xs rounded-xl border border-black/[0.08] dark:border-white/[0.1] bg-zinc-100/80 dark:bg-zinc-800/80 text-zinc-900 dark:text-white focus:outline-none focus:ring-4 focus:ring-emerald-500/15 focus:border-emerald-500"
                 >
+                  <option value="">Seleccione estado civil</option>
                   <option value="soltero">Soltero(a)</option>
                   <option value="casado">Casado(a)</option>
                   <option value="unido">Unido(a)</option>
+                  <option value="divorciado">Divorciado(a)</option>
+                  <option value="viudo">Viudo(a)</option>
                 </select>
               </div>
             </div>

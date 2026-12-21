@@ -1,0 +1,17 @@
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+
+  # No reescribir si es la API de Laravel o archivos de storage
+  RewriteRule ^api/ - [L]
+  RewriteRule ^storage/ - [L]
+
+  # Si el archivo o directorio físico existe, servirlo directamente
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+
+  # Redirigir todas las demás rutas SPA (/t/{token}, /catalogo, /registro, etc.) a index.html
+  RewriteRule ^ /index.html [L]
+</IfModule>
+

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Iniciando Parcelia...</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: #F5F5F7;
+      color: #18181B;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      user-select: none;
+      -webkit-app-region: drag;
+    }
+    .card {
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(160deg, #ffffff 0%, #f0fdf4 100%);
+      border: 1px solid rgba(0, 0, 0, 0.06);
+      border-radius: 22px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      padding: 32px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.08);
+    }
+    .logo-wrap {
+      width: 76px;
+      height: 76px;
+      border-radius: 20px;
+      background: linear-gradient(135deg, #10b981, #059669);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 10px 24px rgba(16, 185, 129, 0.3);
+    }
+    .logo-wrap img {
+      width: 54px;
+      height: 54px;
+      object-fit: contain;
+      border-radius: 12px;
+    }
+    .title {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #09090b;
+    }
+    .subtitle {
+      font-size: 12px;
+      font-weight: 500;
+      color: #059669;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      margin-top: -12px;
+    }
+    .loader-track {
+      width: 180px;
+      height: 4px;
+      background: rgba(16, 185, 129, 0.15);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .loader-bar {
+      width: 45%;
+      height: 100%;
+      background: linear-gradient(90deg, #10b981, #059669);
+      border-radius: 999px;
+      animation: slide 1.2s ease-in-out infinite;
+    }
+    .status {
+      font-size: 12px;
+      color: #71717a;
+    }
+    @keyframes slide {
+      0% { transform: translateX(-100%); }
+      50% { transform: translateX(130%); }
+      100% { transform: translateX(240%); }
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo-wrap">
+      <img src="assets/icon.png" alt="Parcelia" />
+    </div>
+    <div class="title">Parcelia</div>
+    <div class="subtitle">Kottan Inmobiliaria · Gestión Inmobiliaria</div>
+    <div class="loader-track">
+      <div class="loader-bar"></div>
+    </div>
+    <div class="status">Conectando con el servidor seguro...</div>
+  </div>
+</body>
+</html>
+

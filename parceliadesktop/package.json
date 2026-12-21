@@ -1,0 +1,70 @@
+{
+  "name": "parcelia-desktop",
+  "productName": "Parcelia",
+  "version": "1.0.0",
+  "description": "Parcelia - Sistema de Gestión Inmobiliaria y Lotificaciones (Aplicación de Escritorio)",
+  "main": "main.js",
+  "author": "Sotecpro",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "build": "electron-builder --win",
+    "build:installer": "electron-builder --win nsis",
+    "build:portable": "electron-builder --win portable",
+    "pack": "electron-builder --dir"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.sotecpro.parcelia",
+    "productName": "Parcelia",
+    "copyright": "Copyright © 2026 Sotecpro",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "splash.html",
+      "offline.html",
+      "assets/**/*"
+    ],
+    "win": {
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.png",
+      "artifactName": "Parcelia-Kottan-Installer-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Parcelia-Kottan-Portable-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Parcelia",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}
+

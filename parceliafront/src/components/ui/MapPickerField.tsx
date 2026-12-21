@@ -270,7 +270,7 @@ export function MapPickerField({ label, requerido, value, onChange, mapHeight = 
 
       {geoStatus === 'error' && (
         <p className="text-xs text-destructive">
-          No se pudo obtener la ubicación. Verifica los permisos del navegador.
+          No se pudo obtener la ubicación. En el teléfono, permite la ubicación cuando la app lo pida.
         </p>
       )}
 

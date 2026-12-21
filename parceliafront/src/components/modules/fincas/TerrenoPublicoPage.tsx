@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { MapPin, TreeStructure, WhatsappLogo, Copy, Check, ArrowLeft } from '@phosphor-icons/react'
+import { MapPin, TreeStructure, WhatsappLogo, Copy, Check } from '@phosphor-icons/react'
 import { MapPickerField } from '@/components/ui/MapPickerField'
 import { loteService, type TerrenoPublico } from '@/lib/api'
 import { urlFotoLote } from '@/lib/media'
@@ -58,7 +58,6 @@ export function TerrenoPublicoPage({ token }: { token: string }) {
         <TreeStructure size={48} className="text-muted-foreground" />
         <h1 className="text-xl font-semibold">Terreno no disponible</h1>
         <p className="text-sm text-muted-foreground max-w-md">{error || 'El enlace no es válido o el lote ya no está publicado.'}</p>
-        <a href="/" className="text-primary text-sm underline">Volver al inicio</a>
       </div>
     )
   }
@@ -85,9 +84,6 @@ export function TerrenoPublicoPage({ token }: { token: string }) {
               </h1>
             </div>
           </div>
-          <a href="/" className="text-xs sm:text-sm text-muted-foreground inline-flex items-center gap-1 shrink-0">
-            <ArrowLeft size={14} /> Inicio
-          </a>
         </div>
       </header>
 

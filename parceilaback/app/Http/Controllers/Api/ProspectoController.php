@@ -207,6 +207,7 @@ class ProspectoController extends Controller
             'profesion' => 'nullable|string|max:100',
             'finca_id' => 'nullable|exists:fincas,id',
             'lote_id' => 'nullable|exists:lotes,id',
+            'cliente_id' => 'nullable|exists:clientes,id',
             'asesor_id' => 'nullable|exists:users,id',
             'origen' => 'nullable|string|max:50',
             'presupuesto_estimado' => 'nullable|numeric|min:0',

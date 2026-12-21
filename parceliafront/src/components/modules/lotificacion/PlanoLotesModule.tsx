@@ -97,7 +97,21 @@ export function PlanoLotesModule({ sessionUser }: PlanoLotesModuleProps) {
     setCargando(true)
     try {
       const res = await planoLotificacionService.get(id)
-      if (res.success && res.data) setDatos(res.data)
+      if (res.success && res.data) {
+        const planoSeguro = res.data.plano ?? {
+          id: null,
+          ancho: 1200,
+          alto: 800,
+          tiene_imagen: false,
+          imagen_nombre: null,
+          actualizado: null,
+        }
+        setDatos({
+          ...res.data,
+          plano: planoSeguro,
+          lotes: Array.isArray(res.data.lotes) ? res.data.lotes : [],
+        })
+      }
     } catch (e: any) {
       setDatos(null)
       toast.error(e?.message || 'No se pudo cargar el plano')
@@ -123,7 +137,7 @@ export function PlanoLotesModule({ sessionUser }: PlanoLotesModuleProps) {
   }, [fincaId])
 
   useEffect(() => {
-    if (!fincaId || !datos?.plano.tiene_imagen) {
+    if (!fincaId || !datos?.plano?.tiene_imagen) {
       setImagenUrl(null)
       return
     }
@@ -138,10 +152,10 @@ export function PlanoLotesModule({ sessionUser }: PlanoLotesModuleProps) {
       vigente = false
       if (url) URL.revokeObjectURL(url)
     }
-  }, [fincaId, datos?.plano.tiene_imagen, datos?.plano.actualizado])
+  }, [fincaId, datos?.plano?.tiene_imagen, datos?.plano?.actualizado])
 
   const lotes = useMemo<LotePlano[]>(() => {
-    if (!datos) return []
+    if (!datos || !Array.isArray(datos.lotes)) return []
     return datos.lotes.map((l) => (l.id in cambios ? { ...l, puntos: cambios[l.id] } : l))
   }, [datos, cambios])
 
@@ -267,7 +281,7 @@ export function PlanoLotesModule({ sessionUser }: PlanoLotesModuleProps) {
 
   const acomodar = () => {
     if (!datos || !sinFigura.length) return
-    setCambios((c) => ({ ...c, ...cuadricula(sinFigura, datos.plano.ancho, datos.plano.alto) }))
+    setCambios((c) => ({ ...c, ...cuadricula(sinFigura, datos.plano?.ancho ?? 1200, datos.plano?.alto ?? 800) }))
     setModo('grupo')
     toast.success(`${sinFigura.length} lote(s) en cuadrícula. Arrastra el plano para moverlos juntos, o cambia a «Mover figura».`)
   }
@@ -383,8 +397,8 @@ export function PlanoLotesModule({ sessionUser }: PlanoLotesModuleProps) {
             <div className="w-full h-[calc(100vh-240px)] min-h-[480px]">
               {datos ? (
                 <VisorPlano
-                  ancho={datos.plano.ancho}
-                  alto={datos.plano.alto}
+                  ancho={datos.plano?.ancho ?? 1200}
+                  alto={datos.plano?.alto ?? 800}
                   imagenUrl={imagenUrl}
                   lotes={lotes}
                   seleccionadoId={seleccionadoId}
@@ -421,13 +435,13 @@ export function PlanoLotesModule({ sessionUser }: PlanoLotesModuleProps) {
                 <div>
                   <p className="text-sm font-semibold">Edición del plano</p>
                   <p className="text-xs text-muted-foreground">
-                    {datos.plano.tiene_imagen ? `Imagen: ${datos.plano.imagen_nombre}` : 'Sin imagen: se usa una cuadrícula de referencia.'} · {datos.plano.ancho} × {datos.plano.alto}
+                    {datos.plano?.tiene_imagen ? `Imagen: ${datos.plano?.imagen_nombre}` : 'Sin imagen: se usa una cuadrícula de referencia.'} · {datos.plano?.ancho ?? 1200} × {datos.plano?.alto ?? 800}
                   </p>
                 </div>
 
                 <input ref={inputImagen} type="file" accept=".png,.jpg,.jpeg,.webp" className="hidden" onChange={(e) => subirImagen(e.target.files?.[0])} />
                 <Button variant="outline" size="sm" className="w-full gap-2" disabled={pendientes > 0} onClick={() => inputImagen.current?.click()}>
-                  <UploadSimple size={16} /> {datos.plano.tiene_imagen ? 'Reemplazar imagen del plano' : 'Subir imagen del plano'}
+                  <UploadSimple size={16} /> {datos.plano?.tiene_imagen ? 'Reemplazar imagen del plano' : 'Subir imagen del plano'}
                 </Button>
                 {pendientes > 0 && <p className="text-[11px] text-muted-foreground -mt-2">Guarda los cambios antes de cambiar la imagen.</p>}
 

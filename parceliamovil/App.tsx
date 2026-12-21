@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, BackHandler, Platform, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, BackHandler, PermissionsAndroid, Platform, StyleSheet, Text, View } from 'react-native'
 import { WebView, type WebViewMessageEvent } from 'react-native-webview'
 import * as FileSystem from 'expo-file-system'
 import * as Sharing from 'expo-sharing'
@@ -12,6 +12,32 @@ export default function App() {
   const web = useRef<WebView>(null)
   const [puedeVolver, setPuedeVolver] = useState(false)
   const [cargando, setCargando] = useState(true)
+  const [ubicacionLista, setUbicacionLista] = useState(Platform.OS !== 'android')
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') return
+    let vivo = true
+    const pedirUbicacion = async () => {
+      try {
+        const permiso = PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION
+        const ya = await PermissionsAndroid.check(permiso)
+        if (!ya) {
+          await PermissionsAndroid.request(permiso, {
+            title: 'Ubicación del lote',
+            message: `${APP_NOMBRE} usa la ubicación del teléfono para marcar el lote en el mapa.`,
+            buttonPositive: 'Permitir',
+            buttonNegative: 'Ahora no',
+          })
+        }
+      } catch {
+        // Si no se concede, la app abre igual y el lote se puede marcar a mano.
+      } finally {
+        if (vivo) setUbicacionLista(true)
+      }
+    }
+    pedirUbicacion()
+    return () => { vivo = false }
+  }, [])
 
   useEffect(() => {
     if (Platform.OS !== 'android') return
@@ -56,6 +82,7 @@ export default function App() {
   return (
     <View style={estilos.pantalla}>
       <StatusBar style="light" />
+      {ubicacionLista ? (
       <WebView
         ref={web}
         source={{ uri: APP_URL }}
@@ -65,11 +92,13 @@ export default function App() {
         onMessage={alMensaje}
         javaScriptEnabled
         domStorageEnabled
+        geolocationEnabled
         sharedCookiesEnabled
         thirdPartyCookiesEnabled
         allowsBackForwardNavigationGestures
         setSupportMultipleWindows={false}
       />
+      ) : null}
       {cargando ? (
         <View style={estilos.carga}>
           <ActivityIndicator size="large" color="#047857" />

@@ -201,7 +201,9 @@ class PaymentAllocationService
 
         $negociacion->enganche_pagado = round((float) $negociacion->enganche_pagado + $aEnganche, 2);
         $distCapital = $aEnganche;
-        $saldoPosterior = $saldoAnterior;
+        $saldoPosterior = $negociacion->tipo_negociacion === 'contado'
+            ? max(0.0, round($saldoAnterior - $aEnganche, 2))
+            : $saldoAnterior;
 
         if ($resto > 0) {
             $distCapital += $resto;
@@ -406,6 +408,10 @@ class PaymentAllocationService
         if ($saldoPosterior <= 0.05 && $faltaEnganche <= 0.05) {
             $negociacion->estado = 'pagada_total';
             $negociacion->saldo_capital_pendiente = 0;
+            if ($negociacion->tipo_negociacion === 'contado') {
+                $negociacion->cuotas_pagadas = max(1, (int) $negociacion->cuotas_pagadas);
+                $negociacion->cuotas_pendientes = 0;
+            }
             $negociacion->save();
             if ($lote && $lote->estado === 'en_negociacion') {
                 $this->loteEstadoService->transicionar($lote, 'vendido');
@@ -458,8 +464,12 @@ class PaymentAllocationService
 
     private function deudaTotalPendiente(Negociacion $negociacion): float
     {
-        $faltaEnganche = max(0.0, (float) $negociacion->enganche_pactado - (float) $negociacion->enganche_pagado);
         $capital = (float) $negociacion->saldo_capital_pendiente;
+        if ($negociacion->tipo_negociacion === 'contado') {
+            return round(max(0.0, $capital), 2);
+        }
+
+        $faltaEnganche = max(0.0, (float) $negociacion->enganche_pactado - (float) $negociacion->enganche_pagado);
         $cuotas = PlanPagoTerreno::where('negociacion_id', $negociacion->id)
             ->whereIn('estado', ['pendiente', 'parcial', 'vencida', 'pagada_parcial'])
             ->get();
@@ -504,12 +514,33 @@ class PaymentAllocationService
 
             $distCapital = (float) $pago->distribucion_capital;
             $tipo = $pago->tipo_pago;
-            if ($tipo === 'enganche') {
+            $maxSaldo = $negociacion->tipo_negociacion === 'contado'
+                ? (float) $negociacion->precio_final
+                : ((float) $negociacion->monto_financiado > 0 ? (float) $negociacion->monto_financiado : (float) $negociacion->precio_final);
+
+            if ($negociacion->tipo_negociacion === 'contado') {
+                $negociacion->saldo_capital_pendiente = min(
+                    $maxSaldo,
+                    round((float) $negociacion->saldo_capital_pendiente + $distCapital, 2)
+                );
+                $quedanPagos = PagoTerreno::where('negociacion_id', $negociacion->id)
+                    ->where('id', '!=', $pago->id)
+                    ->where('anulado', false)
+                    ->exists();
+                if (!$quedanPagos) {
+                    $negociacion->enganche_pagado = 0.0;
+                    $negociacion->cuotas_pagadas = 0;
+                    $negociacion->cuotas_pendientes = 1;
+                }
+            } elseif ($tipo === 'enganche') {
                 $restaEnganche = min($distCapital, (float) $negociacion->enganche_pagado);
                 $restoCapital = round($distCapital - $restaEnganche, 2);
                 $negociacion->enganche_pagado = max(0.0, round((float) $negociacion->enganche_pagado - $restaEnganche, 2));
                 if ($restoCapital > 0) {
-                    $negociacion->saldo_capital_pendiente = round((float) $negociacion->saldo_capital_pendiente + $restoCapital, 2);
+                    $negociacion->saldo_capital_pendiente = min(
+                        $maxSaldo,
+                        round((float) $negociacion->saldo_capital_pendiente + $restoCapital, 2)
+                    );
                 }
                 if ((float) $negociacion->enganche_pagado + 0.009 < (float) $negociacion->enganche_pactado
                     && $negociacion->tipo_negociacion === 'credito'
@@ -521,7 +552,17 @@ class PaymentAllocationService
                     }
                 }
             } else {
-                $negociacion->saldo_capital_pendiente = round((float) $negociacion->saldo_capital_pendiente + $distCapital, 2);
+                $negociacion->saldo_capital_pendiente = min(
+                    $maxSaldo,
+                    round((float) $negociacion->saldo_capital_pendiente + $distCapital, 2)
+                );
+            }
+
+            if ($negociacion->tipo_negociacion !== 'contado') {
+                $totalCuotas = PlanPagoTerreno::where('negociacion_id', $negociacion->id)->count();
+                $pagadas = PlanPagoTerreno::where('negociacion_id', $negociacion->id)->where('estado', 'pagada')->count();
+                $negociacion->cuotas_pagadas = $pagadas;
+                $negociacion->cuotas_pendientes = max(0, ($totalCuotas > 0 ? $totalCuotas : (int) $negociacion->plazo_meses) - $pagadas);
             }
 
             $negociacion->total_capital_pagado = max(0.0, round((float) $negociacion->total_capital_pagado - $distCapital, 2));

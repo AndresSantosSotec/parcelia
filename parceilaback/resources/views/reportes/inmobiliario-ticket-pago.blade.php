@@ -7,6 +7,12 @@
     $moneda = $empresa['monedaSimbolo'] ?? 'Q';
     $fecha = optional($pago->fecha_pago ?? null)->format('d/m/Y H:i') ?? now()->format('d/m/Y H:i');
     $loteTxt = trim(($inmueble['finca'] ?? '') . ' Lote ' . ($inmueble['numero_lote'] ?? $inmueble['codigo_unico'] ?? ''));
+    $nombreEmpresaNorm = mb_strtolower(trim((string) ($empresa['nombreEmpresa'] ?? '')), 'UTF-8');
+    $nitEmpresaNorm = preg_replace('/[^0-9a-z]/i', '', (string) ($empresa['nit'] ?? ''));
+    $esKottan = str_contains($nombreEmpresaNorm, 'kotan')
+        || str_contains($nombreEmpresaNorm, 'kottan')
+        || $nitEmpresaNorm === '120154331';
+    $cobradorTxt = trim((string) ($data['cobrador'] ?? '')) !== '' ? $data['cobrador'] : '—';
 
     $logoSrc = null;
     $rawLogo = $empresa['logoUrl'] ?? null;
@@ -141,9 +147,14 @@
     @endif
 
     <div class="linea"></div>
-    <div class="c">Recibido por: {{ $data['cobrador'] ?? '—' }}</div>
+    @if($esKottan)
+    <div class="c" style="margin-top: 22px;">________________________</div>
+    <div class="c">Recibido por: {{ $cobradorTxt }}</div>
+    @else
+    <div class="c">Recibido por: {{ $cobradorTxt }}</div>
     <div class="c" style="margin-top: 18px;">________________________</div>
     <div class="c">Firma del cliente</div>
+    @endif
     <div class="linea"></div>
     <div class="c">{{ $empresa['piePaginaDocumentos'] ?? 'Documento de cobro' }}</div>
     <div class="c">{{ $generado->format('d/m/Y H:i') }}</div>

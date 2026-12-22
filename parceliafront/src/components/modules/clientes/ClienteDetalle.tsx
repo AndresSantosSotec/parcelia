@@ -124,21 +124,30 @@ export function ClienteDetalle({ cliente, onVolver, onEditar, onEliminar }: Clie
     () => negociaciones.filter(n => n.estado === 'pagada_total'),
     [negociaciones]
   )
+  const terrenosRescindidos = useMemo(
+    () => negociaciones.filter(n => n.estado === 'rescindida'),
+    [negociaciones]
+  )
+  const terrenosNoRescindidos = useMemo(
+    () => negociaciones.filter(n => n.estado !== 'rescindida'),
+    [negociaciones]
+  )
 
   const totales = useMemo(() => {
     return {
-      montoTotal: negociaciones.reduce((sum, n) => sum + (Number(n.precio_final) || 0), 0),
+      montoTotal: terrenosNoRescindidos.reduce((sum, n) => sum + (Number(n.precio_final) || 0), 0),
+      montoRescindidos: terrenosRescindidos.reduce((sum, n) => sum + (Number(n.precio_final) || 0), 0),
       capitalPendiente: negociaciones
         .filter(n => ['activa', 'reservada', 'en_mora'].includes(n.estado))
         .reduce((sum, n) => sum + (Number(n.saldo_capital_pendiente) || 0), 0),
-      financiados: negociaciones.filter(n => n.tipo_negociacion === 'credito').length,
+      financiados: terrenosNoRescindidos.filter(n => n.tipo_negociacion === 'credito').length,
     }
-  }, [negociaciones])
+  }, [negociaciones, terrenosNoRescindidos, terrenosRescindidos])
 
   return (
     <div className="space-y-4 sm:space-y-6">
       {/* Cards de Estado y Resumen (Ficha) */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <Card className="bg-white dark:bg-gray-800 border-blue-100 dark:border-blue-900 shadow-sm relative overflow-hidden">
           <div className="absolute top-0 right-0 p-2 opacity-10">
             <CurrencyCircleDollar size={64} weight="fill" className="text-blue-600 dark:text-blue-400" />
@@ -147,12 +156,31 @@ export function ClienteDetalle({ cliente, onVolver, onEditar, onEliminar }: Clie
             <div className="flex flex-col">
               <span className="text-xs font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider mb-1">Total contratado</span>
               <div className="flex items-baseline gap-1">
-                <MoneyDisplay amount={ficha?.stats?.monto_total_prestado || 0} size="lg" className="text-2xl font-bold text-gray-900 dark:text-gray-100" />
+                <MoneyDisplay amount={totales.montoTotal} size="lg" className="text-2xl font-bold text-gray-900 dark:text-gray-100" />
                 <span className="text-[10px] text-muted-foreground font-bold">GTQ</span>
               </div>
               <div className="mt-2 flex items-center gap-1 text-[10px] text-muted-foreground">
                 <Clock size={12} />
-                Historial de {ficha?.stats?.total_historial || 0} terrenos
+                {terrenosNoRescindidos.length} {terrenosNoRescindidos.length === 1 ? 'terreno vigente' : 'terrenos vigentes'}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-white dark:bg-gray-800 border-amber-200/80 dark:border-amber-900/70 shadow-sm relative overflow-hidden">
+          <div className="absolute top-0 right-0 p-2 opacity-10">
+            <XCircle size={64} weight="fill" className="text-amber-600 dark:text-amber-400" />
+          </div>
+          <CardContent className="pt-6">
+            <div className="flex flex-col">
+              <span className="text-xs font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider mb-1">Total rescindidos</span>
+              <div className="flex items-baseline gap-1">
+                <MoneyDisplay amount={totales.montoRescindidos} size="lg" className="text-2xl font-bold text-amber-700 dark:text-amber-400" />
+                <span className="text-[10px] text-muted-foreground font-bold">GTQ</span>
+              </div>
+              <div className="mt-2 flex items-center gap-1 text-[10px] text-muted-foreground">
+                <XCircle size={12} />
+                {terrenosRescindidos.length} {terrenosRescindidos.length === 1 ? 'contrato rescindido' : 'contratos rescindidos'}
               </div>
             </div>
           </CardContent>
@@ -432,17 +460,26 @@ export function ClienteDetalle({ cliente, onVolver, onEditar, onEliminar }: Clie
                       {terrenosPagados.length} pagados
                     </Badge>
                   )}
+                  {terrenosRescindidos.length > 0 && (
+                    <Badge variant="outline" className="text-xs text-amber-700 border-amber-400/60">
+                      {terrenosRescindidos.length} rescindidos
+                    </Badge>
+                  )}
                 </div>
               )}
             </div>
 
             {negociaciones.length > 0 && (
-              <div className="grid grid-cols-3 gap-2 mt-3 p-3 bg-muted/50 rounded-lg">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 p-3 bg-muted/50 rounded-lg">
                 <div className="text-center">
                   <p className="text-xs text-muted-foreground">Contratado</p>
                   <MoneyDisplay amount={totales.montoTotal} className="font-semibold text-sm" />
                 </div>
-                <div className="text-center border-x">
+                <div className="text-center sm:border-l">
+                  <p className="text-xs text-muted-foreground">Rescindidos</p>
+                  <MoneyDisplay amount={totales.montoRescindidos} className="font-semibold text-sm text-amber-700 dark:text-amber-400" />
+                </div>
+                <div className="text-center sm:border-x">
                   <p className="text-xs text-muted-foreground">Saldo</p>
                   <MoneyDisplay amount={totales.capitalPendiente} className="font-semibold text-sm text-orange-600" />
                 </div>

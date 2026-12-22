@@ -859,146 +859,49 @@ export function CajaModule({ userSession }: CajaModuleProps) {
         </div>
       </div>
 
-      {/* Alerta de caja pendiente */}
-      {requiereCierre && cajaActual && (
-        <Alert variant="destructive">
-          <Warning className="h-4 w-4" />
-          <AlertTitle>¡Caja Pendiente de Cierre!</AlertTitle>
-          <AlertDescription>
-            Tienes una caja abierta del {format(new Date(cajaActual.fecha_apertura), "dd/MM/yyyy", { locale: es })}.
-            Debes cerrarla antes de poder abrir una nueva.
-            <Button 
-              variant="outline" 
-              size="sm" 
-              className="ml-4"
-              onClick={() => setVistaActual('cierre')}
-            >
-              Ir a Cerrar Caja
-            </Button>
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {/* ===== PANEL ADMIN: Cajas abiertas de otros usuarios ===== */}
-      {canManageOtherCashRegisters && cajasAbiertas.length > 0 && (
-        <Card className="border-blue-500/30 bg-blue-500/5">
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="bg-blue-500/20 p-2 rounded-lg">
-                  <Wallet size={20} className="text-blue-500" />
-                </div>
-                <div>
-                  <CardTitle className="text-base">Panel de Cajas (Admin)</CardTitle>
-                  <CardDescription className="text-xs">
-                    {cajasAbiertas.length} caja{cajasAbiertas.length !== 1 ? 's' : ''} abierta{cajasAbiertas.length !== 1 ? 's' : ''} en el sistema
-                  </CardDescription>
-                </div>
-              </div>
-              {modoVisualizacion && (
-                <Button size="sm" variant="outline" onClick={handleVolverACajaPropia} className="gap-1.5 text-xs">
-                  <ArrowsClockwise size={14} />
-                  Volver a mi caja
-                </Button>
-              )}
-            </div>
-          </CardHeader>
-          <CardContent className="pt-0">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-              {cajasAbiertas.map((caja) => {
-                const esMia = caja.user_id === Number(userSession.userData?.id)
-                const estaVisualizando = cajaVisualizando?.id === caja.id
-                return (
-                  <div
-                    key={caja.id}
-                    className={`relative rounded-lg border p-3 cursor-pointer transition-all hover:shadow-md ${
-                      estaVisualizando 
-                        ? 'border-blue-500 bg-blue-500/10 ring-1 ring-blue-500/50' 
-                        : esMia 
-                          ? 'border-green-500/40 bg-green-500/5' 
-                          : 'border-border hover:border-blue-500/40'
-                    }`}
-                    onClick={() => {
-                      if (esMia) {
-                        handleVolverACajaPropia()
-                      } else {
-                        handleVerCajaAjena(caja)
-                      }
-                    }}
-                  >
-                    {esMia && (
-                      <span className="absolute -top-2 -right-2 bg-green-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">
-                        MI CAJA
-                      </span>
-                    )}
-                    {estaVisualizando && !esMia && (
-                      <span className="absolute -top-2 -right-2 bg-blue-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">
-                        VIENDO
-                      </span>
-                    )}
-                    <div className="flex items-center gap-2 mb-2">
-                      <span className={`relative flex h-2 w-2 ${(caja as any).es_de_otro_dia ? '' : ''}`}>
-                        <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${(caja as any).es_de_otro_dia ? 'bg-amber-500' : 'bg-green-500'}`}></span>
-                        <span className={`relative inline-flex rounded-full h-2 w-2 ${(caja as any).es_de_otro_dia ? 'bg-amber-500' : 'bg-green-500'}`}></span>
-                      </span>
-                      <span className="font-semibold text-sm truncate">{caja.user?.name || 'Usuario'}</span>
-                    </div>
-                    <div className="text-xs text-muted-foreground space-y-0.5">
-                      <p>Sucursal: {caja.sucursal?.nombre || '-'}</p>
-                      <p>Apertura: {format(new Date(caja.fecha_apertura), 'dd/MM/yyyy')}</p>
-                      <p className="font-medium text-foreground">
-                        Saldo esperado: <MoneyDisplay amount={caja.total_esperado_sistema || 0} inline />
-                      </p>
-                    </div>
-                    {!esMia && (
-                      <div className="mt-2 flex gap-1">
-                        <Button 
-                          size="sm" 
-                          variant="outline" 
-                          className="h-6 text-[10px] px-2 flex-1"
-                          onClick={(e) => { e.stopPropagation(); handleVerCajaAjena(caja); }}
-                        >
-                          Ver
-                        </Button>
-                        <Button 
-                          size="sm" 
-                          variant="destructive" 
-                          className="h-6 text-[10px] px-2 flex-1"
-                          onClick={(e) => { 
-                            e.stopPropagation(); 
-                            handleVerCajaAjena(caja).then(() => setVistaActual('cierre'));
-                          }}
-                        >
-                          Cerrar
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
       {/* Banner cuando se está visualizando caja ajena */}
       {modoVisualizacion && cajaVisualizando && (
-        <Alert className="border-blue-500/50 bg-blue-500/10">
-          <Warning className="h-4 w-4 text-blue-500" />
-          <AlertTitle className="text-blue-500">Visualizando caja de: {cajaVisualizando.user?.name || 'otro usuario'}</AlertTitle>
-          <AlertDescription className="text-sm">
-            Estás viendo la caja de otro usuario. Los movimientos (ingresos/egresos) que registres irán a <strong>tu propia caja</strong>, no a esta.
-            Solo puedes <strong>cerrar</strong> esta caja como administrador.
-            <Button 
-              variant="outline" 
-              size="sm" 
-              className="ml-4"
-              onClick={handleVolverACajaPropia}
-            >
-              Volver a mi caja
-            </Button>
-          </AlertDescription>
-        </Alert>
+        <>
+          {canManageOtherCashRegisters && cajasAbiertas.length > 0 && (
+            <Card className="border-blue-500/30 bg-blue-500/5">
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <div className="bg-blue-500/20 p-2 rounded-lg">
+                      <Wallet size={20} className="text-blue-500" />
+                    </div>
+                    <div>
+                      <CardTitle className="text-base">Panel de Cajas (Admin)</CardTitle>
+                      <CardDescription className="text-xs">
+                        {cajasAbiertas.length} caja{cajasAbiertas.length !== 1 ? 's' : ''} abierta{cajasAbiertas.length !== 1 ? 's' : ''} en el sistema
+                      </CardDescription>
+                    </div>
+                  </div>
+                  <Button size="sm" variant="outline" onClick={handleVolverACajaPropia} className="gap-1.5 text-xs">
+                    <ArrowsClockwise size={14} />
+                    Volver a mi caja
+                  </Button>
+                </div>
+              </CardHeader>
+            </Card>
+          )}
+          <Alert className="border-blue-500/50 bg-blue-500/10">
+            <Warning className="h-4 w-4 text-blue-500" />
+            <AlertTitle className="text-blue-500">Visualizando caja de: {cajaVisualizando.user?.name || 'otro usuario'}</AlertTitle>
+            <AlertDescription className="text-sm">
+              Estás viendo la caja de otro usuario. Los movimientos (ingresos/egresos) que registres irán a <strong>tu propia caja</strong>, no a esta.
+              Solo puedes <strong>cerrar</strong> esta caja como administrador.
+              <Button 
+                variant="outline" 
+                size="sm" 
+                className="ml-4"
+                onClick={handleVolverACajaPropia}
+              >
+                Volver a mi caja
+              </Button>
+            </AlertDescription>
+          </Alert>
+        </>
       )}
 
       {/* Selector principal entre Cobros de Terrenos y Mi Caja */}
@@ -1046,17 +949,137 @@ export function CajaModule({ userSession }: CajaModuleProps) {
         />
       )}
 
-      {vistaActual === 'dashboard' && !modoVisualizacion && tabCajaCobros === 'caja' && <VistaDashboard 
-        cajaActual={cajaActual}
-        movimientos={movimientos}
-        totalIngresos={totalIngresos}
-        totalEgresos={totalEgresos}
-        totalEsperado={totalEsperado}
-        simboloMoneda={simboloMoneda}
-        onAbrirCaja={() => setVistaActual('apertura')}
-        onCerrarCaja={() => setVistaActual('cierre')}
-        onNuevoMovimiento={() => setDialogMovimiento(true)}
-      />}
+      {vistaActual === 'dashboard' && !modoVisualizacion && tabCajaCobros === 'caja' && (
+        <div className="space-y-4">
+          {/* Alerta de caja pendiente */}
+          {requiereCierre && cajaActual && (
+            <Alert variant="destructive">
+              <Warning className="h-4 w-4" />
+              <AlertTitle>¡Caja Pendiente de Cierre!</AlertTitle>
+              <AlertDescription>
+                Tienes una caja abierta del {format(new Date(cajaActual.fecha_apertura), "dd/MM/yyyy", { locale: es })}.
+                Debes cerrarla antes de poder abrir una nueva.
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  className="ml-4"
+                  onClick={() => setVistaActual('cierre')}
+                >
+                  Ir a Cerrar Caja
+                </Button>
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {/* ===== PANEL ADMIN: Cajas abiertas de otros usuarios ===== */}
+          {canManageOtherCashRegisters && cajasAbiertas.length > 0 && (
+            <Card className="border-blue-500/30 bg-blue-500/5">
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <div className="bg-blue-500/20 p-2 rounded-lg">
+                      <Wallet size={20} className="text-blue-500" />
+                    </div>
+                    <div>
+                      <CardTitle className="text-base">Panel de Cajas (Admin)</CardTitle>
+                      <CardDescription className="text-xs">
+                        {cajasAbiertas.length} caja{cajasAbiertas.length !== 1 ? 's' : ''} abierta{cajasAbiertas.length !== 1 ? 's' : ''} en el sistema
+                      </CardDescription>
+                    </div>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="pt-0">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                  {cajasAbiertas.map((caja) => {
+                    const esMia = caja.user_id === Number(userSession.userData?.id)
+                    const estaVisualizando = cajaVisualizando?.id === caja.id
+                    return (
+                      <div
+                        key={caja.id}
+                        className={`relative rounded-lg border p-3 cursor-pointer transition-all hover:shadow-md ${
+                          estaVisualizando 
+                            ? 'border-blue-500 bg-blue-500/10 ring-1 ring-blue-500/50' 
+                            : esMia 
+                              ? 'border-green-500/40 bg-green-500/5' 
+                              : 'border-border hover:border-blue-500/40'
+                        }`}
+                        onClick={() => {
+                          if (esMia) {
+                            handleVolverACajaPropia()
+                          } else {
+                            handleVerCajaAjena(caja)
+                          }
+                        }}
+                      >
+                        {esMia && (
+                          <span className="absolute -top-2 -right-2 bg-green-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">
+                            MI CAJA
+                          </span>
+                        )}
+                        {estaVisualizando && !esMia && (
+                          <span className="absolute -top-2 -right-2 bg-blue-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">
+                            VIENDO
+                          </span>
+                        )}
+                        <div className="flex items-center gap-2 mb-2">
+                          <span className={`relative flex h-2 w-2 ${(caja as any).es_de_otro_dia ? '' : ''}`}>
+                            <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${(caja as any).es_de_otro_dia ? 'bg-amber-500' : 'bg-green-500'}`}></span>
+                            <span className={`relative inline-flex rounded-full h-2 w-2 ${(caja as any).es_de_otro_dia ? 'bg-amber-500' : 'bg-green-500'}`}></span>
+                          </span>
+                          <span className="font-semibold text-sm truncate">{caja.user?.name || 'Usuario'}</span>
+                        </div>
+                        <div className="text-xs text-muted-foreground space-y-0.5">
+                          <p>Sucursal: {caja.sucursal?.nombre || '-'}</p>
+                          <p>Apertura: {format(new Date(caja.fecha_apertura), 'dd/MM/yyyy')}</p>
+                          <p className="font-medium text-foreground">
+                            Saldo esperado: <MoneyDisplay amount={caja.total_esperado_sistema || 0} inline />
+                          </p>
+                        </div>
+                        {!esMia && (
+                          <div className="mt-2 flex gap-1">
+                            <Button 
+                              size="sm" 
+                              variant="outline" 
+                              className="h-6 text-[10px] px-2 flex-1"
+                              onClick={(e) => { e.stopPropagation(); handleVerCajaAjena(caja); }}
+                            >
+                              Ver
+                            </Button>
+                            <Button 
+                              size="sm" 
+                              variant="destructive" 
+                              className="h-6 text-[10px] px-2 flex-1"
+                              onClick={(e) => { 
+                                e.stopPropagation(); 
+                                handleVerCajaAjena(caja).then(() => setVistaActual('cierre'));
+                              }}
+                            >
+                              Cerrar
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          <VistaDashboard 
+            cajaActual={cajaActual}
+            movimientos={movimientos}
+            totalIngresos={totalIngresos}
+            totalEgresos={totalEgresos}
+            totalEsperado={totalEsperado}
+            simboloMoneda={simboloMoneda}
+            onAbrirCaja={() => setVistaActual('apertura')}
+            onCerrarCaja={() => setVistaActual('cierre')}
+            onNuevoMovimiento={() => setDialogMovimiento(true)}
+          />
+        </div>
+      )}
 
       {/* Dashboard visualizando caja ajena */}
       {vistaActual === 'dashboard' && modoVisualizacion && cajaVisualizando && (

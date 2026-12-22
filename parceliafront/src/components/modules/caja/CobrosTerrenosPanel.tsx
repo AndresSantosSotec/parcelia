@@ -111,12 +111,7 @@ export function CobrosTerrenosPanel({
   const [loading, setLoading] = useState(true)
   const [subTab, setSubTab] = useState<'general' | 'vencidas' | 'proximas'>('general')
   const [busqueda, setBusqueda] = useState('')
-  const [filtroTipo, setFiltroTipo] = useState<'' | 'contado' | 'credito' | 'reserva'>('')
-  const [filtroEstado, setFiltroEstado] = useState<string>('')
   const [filtroFinca, setFiltroFinca] = useState<string>('')
-  const [filtroFechaDesde, setFiltroFechaDesde] = useState('')
-  const [filtroFechaHasta, setFiltroFechaHasta] = useState('')
-  const [ordenContratos, setOrdenContratos] = useState<'recientes' | 'primeras' | 'cliente' | 'saldo' | 'precio'>('recientes')
   const [paginaActual, setPaginaActual] = useState(1)
   const [registrosPorPagina, setRegistrosPorPagina] = useState(10)
   const [diasProximos, setDiasProximos] = useState<7 | 15 | 30>(7)
@@ -269,34 +264,15 @@ export function CobrosTerrenosPanel({
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'))
   }, [contratosCobrables])
 
-  const hayFiltrosActivos = Boolean(
-    busqueda.trim() || filtroTipo || filtroEstado || filtroFinca || filtroFechaDesde || filtroFechaHasta
-  )
-
-  const limpiarFiltros = () => {
-    setBusqueda('')
-    setFiltroTipo('')
-    setFiltroEstado('')
-    setFiltroFinca('')
-    setFiltroFechaDesde('')
-    setFiltroFechaHasta('')
-    setPaginaActual(1)
-  }
-
   useEffect(() => {
     setPaginaActual(1)
-  }, [subTab, busqueda, filtroTipo, filtroEstado, filtroFinca, filtroFechaDesde, filtroFechaHasta, ordenContratos, diasProximos])
+  }, [subTab, busqueda, filtroFinca, diasProximos])
 
   const coincideFiltros = useCallback((n: Negociacion) => {
-    if (filtroTipo && n.tipo_negociacion !== filtroTipo) return false
-    if (filtroEstado && n.estado !== filtroEstado) return false
     if (filtroFinca) {
       const finca = n.lote?.parcela?.finca?.nombre?.trim() || ''
       if (finca !== filtroFinca) return false
     }
-    const fechaVenta = String(n.fecha_negociacion || '').slice(0, 10)
-    if (filtroFechaDesde && (!fechaVenta || fechaVenta < filtroFechaDesde)) return false
-    if (filtroFechaHasta && (!fechaVenta || fechaVenta > filtroFechaHasta)) return false
 
     const q = busqueda.trim().toLowerCase()
     if (!q) return true
@@ -320,19 +296,11 @@ export function CobrosTerrenosPanel({
       .join(' ')
       .toLowerCase()
     return texto.includes(q)
-  }, [busqueda, filtroTipo, filtroEstado, filtroFinca, filtroFechaDesde, filtroFechaHasta])
+  }, [busqueda, filtroFinca])
 
   const contratosFiltrados = useMemo(() => {
-    const lista = contratosCobrables.filter(coincideFiltros)
-    lista.sort((a, b) => {
-      if (ordenContratos === 'primeras') return Number(a.id) - Number(b.id)
-      if (ordenContratos === 'cliente') return nombreComprador(a).localeCompare(nombreComprador(b), 'es')
-      if (ordenContratos === 'saldo') return Number(b.saldo_capital_pendiente || 0) - Number(a.saldo_capital_pendiente || 0)
-      if (ordenContratos === 'precio') return Number(b.precio_final || 0) - Number(a.precio_final || 0)
-      return Number(b.id) - Number(a.id)
-    })
-    return lista
-  }, [contratosCobrables, coincideFiltros, ordenContratos])
+    return contratosCobrables.filter(coincideFiltros)
+  }, [contratosCobrables, coincideFiltros])
 
   const vencidasFiltradas = useMemo(() => {
     return cuotasVencidas.filter((item) => coincideFiltros(item.negociacion))
@@ -621,13 +589,26 @@ export function CobrosTerrenosPanel({
             </TabsTrigger>
           </TabsList>
 
-          <div className="flex items-center gap-2 w-full lg:w-[420px]">
-            <div className="relative flex-1">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full lg:w-auto lg:flex-1 lg:justify-end">
+            <div className="flex items-center gap-1.5 shrink-0">
+              <Select value={filtroFinca || '__all__'} onValueChange={(v) => setFiltroFinca(v === '__all__' ? '' : v)}>
+                <SelectTrigger className="h-9 w-[190px] text-xs">
+                  <SelectValue placeholder="Todas las fincas" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">Todas las fincas</SelectItem>
+                  {fincasDisponibles.map((f) => (
+                    <SelectItem key={f} value={f}>{f}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="relative flex-1 min-w-[200px] lg:max-w-[340px]">
               <MagnifyingGlass size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
-                placeholder="Buscar por contrato, cliente, DPI, NIT, tel., lote, finca..."
+                placeholder="Buscar por contrato, cliente, DPI, NIT, tel., lote..."
                 className="pl-9 pr-8 h-9 text-sm"
               />
               {busqueda && (
@@ -643,158 +624,6 @@ export function CobrosTerrenosPanel({
             <Button variant="outline" size="icon" className="h-9 w-9 shrink-0" onClick={cargarContratos} title="Actualizar cartera">
               <ArrowsClockwise size={16} className={loading ? 'animate-spin' : ''} />
             </Button>
-          </div>
-        </div>
-
-        {/* Barra de filtros avanzados */}
-        <div className="rounded-lg border bg-card p-3 space-y-2.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs text-muted-foreground mr-1 inline-flex items-center gap-1">
-              <Funnel size={13} /> Tipo:
-            </span>
-            <Button
-              type="button"
-              size="sm"
-              variant={filtroTipo === '' ? 'default' : 'outline'}
-              className="h-7 text-xs px-2.5"
-              onClick={() => setFiltroTipo('')}
-            >
-              Todos ({contratosCobrables.length})
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={filtroTipo === 'credito' ? 'default' : 'outline'}
-              className={`h-7 text-xs px-2.5 ${filtroTipo === 'credito' ? 'bg-violet-600 hover:bg-violet-700 text-white' : 'border-violet-500/40 text-violet-800 dark:text-violet-200'}`}
-              onClick={() => setFiltroTipo(filtroTipo === 'credito' ? '' : 'credito')}
-            >
-              A plazo ({contratosCobrables.filter((n) => n.tipo_negociacion === 'credito').length})
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={filtroTipo === 'contado' ? 'default' : 'outline'}
-              className={`h-7 text-xs px-2.5 ${filtroTipo === 'contado' ? 'bg-sky-600 hover:bg-sky-700 text-white' : 'border-sky-500/40 text-sky-800 dark:text-sky-200'}`}
-              onClick={() => setFiltroTipo(filtroTipo === 'contado' ? '' : 'contado')}
-            >
-              Contado ({contratosCobrables.filter((n) => n.tipo_negociacion === 'contado').length})
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={filtroTipo === 'reserva' ? 'default' : 'outline'}
-              className="h-7 text-xs px-2.5"
-              onClick={() => setFiltroTipo(filtroTipo === 'reserva' ? '' : 'reserva')}
-            >
-              Reserva ({contratosCobrables.filter((n) => n.tipo_negociacion === 'reserva').length})
-            </Button>
-
-            <span className="text-muted-foreground/40 mx-1 hidden sm:inline">|</span>
-
-            <span className="text-xs text-muted-foreground mr-1">Estado:</span>
-            <Button
-              type="button"
-              size="sm"
-              variant={filtroEstado === '' ? 'secondary' : 'ghost'}
-              className="h-7 text-xs px-2"
-              onClick={() => setFiltroEstado('')}
-            >
-              Cualquiera
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={filtroEstado === 'activa' ? 'default' : 'ghost'}
-              className={`h-7 text-xs px-2 ${filtroEstado === 'activa' ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'text-emerald-700 dark:text-emerald-400'}`}
-              onClick={() => setFiltroEstado(filtroEstado === 'activa' ? '' : 'activa')}
-            >
-              Al Día
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={filtroEstado === 'en_mora' ? 'default' : 'ghost'}
-              className={`h-7 text-xs px-2 ${filtroEstado === 'en_mora' ? 'bg-red-600 hover:bg-red-700 text-white' : 'text-red-700 dark:text-red-400'}`}
-              onClick={() => setFiltroEstado(filtroEstado === 'en_mora' ? '' : 'en_mora')}
-            >
-              En Mora
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={filtroEstado === 'reservada' ? 'default' : 'ghost'}
-              className={`h-7 text-xs px-2 ${filtroEstado === 'reservada' ? 'bg-amber-600 hover:bg-amber-700 text-white' : 'text-amber-700 dark:text-amber-400'}`}
-              onClick={() => setFiltroEstado(filtroEstado === 'reservada' ? '' : 'reservada')}
-            >
-              Reservado
-            </Button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-border/50">
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs text-muted-foreground">Finca:</span>
-              <Select value={filtroFinca || '__all__'} onValueChange={(v) => setFiltroFinca(v === '__all__' ? '' : v)}>
-                <SelectTrigger className="h-8 w-[180px] text-xs">
-                  <SelectValue placeholder="Todas las fincas" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__all__">Todas las fincas</SelectItem>
-                  {fincasDisponibles.map((f) => (
-                    <SelectItem key={f} value={f}>{f}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs text-muted-foreground">Venta desde:</span>
-              <Input
-                type="date"
-                value={filtroFechaDesde}
-                onChange={(e) => setFiltroFechaDesde(e.target.value)}
-                className="h-8 w-[138px] text-xs"
-              />
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs text-muted-foreground">Hasta:</span>
-              <Input
-                type="date"
-                value={filtroFechaHasta}
-                onChange={(e) => setFiltroFechaHasta(e.target.value)}
-                className="h-8 w-[138px] text-xs"
-              />
-            </div>
-
-            {subTab === 'general' && (
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs text-muted-foreground">Ordenar:</span>
-                <Select value={ordenContratos} onValueChange={(v) => setOrdenContratos(v as any)}>
-                  <SelectTrigger className="h-8 w-[165px] text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="recientes">Más recientes</SelectItem>
-                    <SelectItem value="primeras">Más antiguos</SelectItem>
-                    <SelectItem value="cliente">Cliente (A - Z)</SelectItem>
-                    <SelectItem value="saldo">Mayor saldo pendiente</SelectItem>
-                    <SelectItem value="precio">Mayor precio final</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
-
-            {hayFiltrosActivos && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={limpiarFiltros}
-                className="h-8 text-xs px-2.5 text-muted-foreground hover:text-foreground ml-auto"
-              >
-                <XCircle size={14} className="mr-1" /> Limpiar filtros
-              </Button>
-            )}
           </div>
         </div>
 
@@ -844,20 +673,11 @@ export function CobrosTerrenosPanel({
                             </div>
                           </div>
                           <div className="grid grid-cols-2 gap-1.5">
-                            <Button size="sm" onClick={() => abrirCobro(neg)} className="col-span-2 h-9 bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 text-xs font-semibold">
+                            <Button size="sm" onClick={() => abrirCobro(neg)} className="h-9 bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 text-xs font-semibold">
                               <Wallet size={15} /> Cobrar
                             </Button>
-                            <Button size="sm" variant="outline" onClick={() => abrirEstadoCuenta(neg, 'kardex')} className="h-8 gap-1 text-xs">
+                            <Button size="sm" variant="outline" onClick={() => abrirEstadoCuenta(neg, 'kardex')} className="h-9 gap-1 text-xs">
                               <Receipt size={14} /> Estado Cuenta
-                            </Button>
-                            <Button size="sm" variant="outline" onClick={() => abrirEstadoCuenta(neg, 'plan')} className="h-8 gap-1 text-xs">
-                              <Calendar size={14} /> Plan de Pagos
-                            </Button>
-                            <Button size="sm" variant="ghost" onClick={() => descargarDoc('contrato', neg)} disabled={descargandoDoc === `contrato-${neg.id}`} className="h-8 gap-1 text-xs">
-                              <FileText size={14} /> Promesa PDF
-                            </Button>
-                            <Button size="sm" variant="ghost" onClick={() => descargarDoc('plan', neg)} disabled={descargandoDoc === `plan-${neg.id}`} className="h-8 gap-1 text-xs">
-                              <DownloadSimple size={14} /> Plan PDF
                             </Button>
                           </div>
                         </div>
@@ -936,23 +756,13 @@ export function CobrosTerrenosPanel({
                               </TableCell>
                               <TableCell>{renderBadgeEstado(neg.estado)}</TableCell>
                               <TableCell className="py-3 px-3 text-right sticky right-0 z-10 bg-card/95 backdrop-blur-sm border-l border-border/60 shadow-[-8px_0_16px_-8px_rgba(0,0,0,0.08)]">
-                                <div className="flex flex-col items-end gap-1.5 min-w-[200px]">
-                                  <div className="flex items-center justify-end gap-1.5 w-full">
-                                    <Button size="sm" onClick={() => abrirCobro(neg)} className="h-8 gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-xs flex-1 justify-center">
-                                      <Wallet size={14} /> Cobrar
-                                    </Button>
-                                    <Button size="sm" variant="outline" onClick={() => abrirEstadoCuenta(neg, 'kardex')} className="h-8 gap-1 text-xs">
-                                      <Receipt size={14} /> Estado Cuenta
-                                    </Button>
-                                  </div>
-                                  <div className="flex items-center justify-end gap-1 flex-wrap">
-                                    <Button size="sm" variant="outline" onClick={() => descargarDoc('contrato', neg)} disabled={descargandoDoc === `contrato-${neg.id}`} className="h-7 px-2 gap-1 text-[11px] text-emerald-700 hover:text-emerald-800 border-emerald-300 dark:border-emerald-800">
-                                      <FileText size={13} /> Promesa PDF
-                                    </Button>
-                                    <Button size="sm" variant="ghost" onClick={() => descargarDoc('plan', neg)} disabled={descargandoDoc === `plan-${neg.id}`} className="h-7 px-2 gap-1 text-[11px] text-muted-foreground hover:text-foreground">
-                                      <DownloadSimple size={13} /> Plan
-                                    </Button>
-                                  </div>
+                                <div className="flex items-center justify-end gap-1.5 min-w-[200px]">
+                                  <Button size="sm" onClick={() => abrirCobro(neg)} className="h-8 gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-xs">
+                                    <Wallet size={14} /> Cobrar
+                                  </Button>
+                                  <Button size="sm" variant="outline" onClick={() => abrirEstadoCuenta(neg, 'kardex')} className="h-8 gap-1 text-xs">
+                                    <Receipt size={14} /> Estado Cuenta
+                                  </Button>
                                 </div>
                               </TableCell>
                             </TableRow>
@@ -1498,54 +1308,23 @@ export function CobrosTerrenosPanel({
                 </TabsContent>
               </Tabs>
 
-              {/* Acciones de descarga y cobro rápido */}
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t">
-                <div className="flex flex-wrap items-center gap-2">
+              {/* Acciones de cobro rápido */}
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t">
+                {negSeleccionada.estado !== 'rescindida' && negSeleccionada.estado !== 'pagada_total' && (
                   <Button
                     size="sm"
-                    variant="outline"
-                    onClick={() => descargarDoc('estado', negSeleccionada)}
-                    disabled={descargandoDoc === `estado-${negSeleccionada.id}`}
-                    className="h-8 gap-1.5 text-xs"
+                    className="h-8 gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                    onClick={() => {
+                      setModalEstado(false)
+                      abrirCobro(negSeleccionada)
+                    }}
                   >
-                    <FilePdf size={14} className="text-red-500" /> Estado de Cuenta PDF
+                    <Wallet size={14} /> Cobrar este contrato
                   </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => descargarDoc('plan', negSeleccionada)}
-                    disabled={descargandoDoc === `plan-${negSeleccionada.id}`}
-                    className="h-8 gap-1.5 text-xs"
-                  >
-                    <DownloadSimple size={14} /> Plan de Pagos PDF
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => descargarDoc('contrato', negSeleccionada)}
-                    disabled={descargandoDoc === `contrato-${negSeleccionada.id}`}
-                    className="h-8 gap-1.5 text-xs text-emerald-700 border-emerald-300"
-                  >
-                    <FileText size={14} /> Promesa PDF
-                  </Button>
-                </div>
-                <div className="flex items-center gap-2">
-                  {negSeleccionada.estado !== 'rescindida' && negSeleccionada.estado !== 'pagada_total' && (
-                    <Button
-                      size="sm"
-                      className="h-8 gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
-                      onClick={() => {
-                        setModalEstado(false)
-                        abrirCobro(negSeleccionada)
-                      }}
-                    >
-                      <Wallet size={14} /> Cobrar este contrato
-                    </Button>
-                  )}
-                  <Button size="sm" variant="secondary" onClick={() => setModalEstado(false)} className="h-8 text-xs">
-                    Cerrar
-                  </Button>
-                </div>
+                )}
+                <Button size="sm" variant="secondary" onClick={() => setModalEstado(false)} className="h-8 text-xs">
+                  Cerrar
+                </Button>
               </div>
             </div>
           )}

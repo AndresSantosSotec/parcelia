@@ -1974,10 +1974,10 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
       {/* Modal Estado de Cuenta Detallado */}
       {negociacionSeleccionada && (
         <Dialog open={modalEstadoCuenta} onOpenChange={setModalEstadoCuenta}>
-          <DialogContent className="w-[98vw] sm:w-[94vw] max-w-[1200px] max-h-[92vh] sm:max-h-[90vh] p-3 sm:p-6 overflow-y-auto">
-            <DialogHeader>
+          <DialogContent className="!w-[96vw] !max-w-[1100px] max-h-[92vh] sm:max-h-[90vh] p-4 sm:p-6 overflow-y-auto overflow-x-hidden">
+            <DialogHeader className="pr-8">
               <DialogTitle className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
+                <div className="min-w-0">
                   <span className="text-base sm:text-lg font-bold">Estado de Cuenta: {negociacionSeleccionada.codigo_negociacion}</span>
                   <span className="block text-xs font-normal text-muted-foreground mt-0.5">
                     Fecha de venta: <strong className="text-foreground">{formatFechaCorta(negociacionSeleccionada.fecha_negociacion)}</strong>
@@ -1986,18 +1986,13 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
                     ) : null}
                   </span>
                 </div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  {puedeEditarFecha && negociacionSeleccionada.estado !== 'rescindida' && (
-                    <Button size="sm" variant="outline" onClick={() => abrirEditarFecha(negociacionSeleccionada)} className="h-8 gap-1 text-xs">
-                      <Calendar size={14} /> Cambiar fecha
-                    </Button>
-                  )}
+                <div className="flex items-center gap-2 flex-wrap shrink-0">
                   <Badge variant="outline" className="text-primary">{negociacionSeleccionada.estado.toUpperCase()}</Badge>
                 </div>
               </DialogTitle>
             </DialogHeader>
 
-            <div className="space-y-3 py-2 text-sm">
+            <div className="space-y-3 py-2 text-sm min-w-0">
               {/* Resumen rápido de cabecera */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5">
                 <div className="p-2 sm:p-2.5 bg-muted/40 rounded-xl border">
@@ -2044,9 +2039,9 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
                 </TabsList>
 
                 {/* TAB 1: KARDEX DE MOVIMIENTOS & REIMPRESIÓN DE COMPROBANTES */}
-                <TabsContent value="kardex" className="space-y-3 mt-3 focus-visible:outline-none">
-                  <div className="flex items-center justify-between">
-                    <div>
+                <TabsContent value="kardex" className="space-y-3 mt-3 min-w-0 focus-visible:outline-none">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
                       <h4 className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">
                         Kardex de pagos y comprobantes
                       </h4>
@@ -2054,7 +2049,7 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
                         Imprime tickets térmicos de 80 mm o recibos en PDF directamente desde el teléfono.
                       </p>
                     </div>
-                    <span className="text-xs font-semibold text-foreground bg-muted/60 px-2 py-0.5 rounded-md">
+                    <span className="text-xs font-semibold text-foreground bg-muted/60 px-2.5 py-0.5 rounded-md shrink-0 whitespace-nowrap">
                       {kardexMovimientos.length} {kardexMovimientos.length === 1 ? 'registro' : 'registros'}
                     </span>
                   </div>
@@ -2352,9 +2347,9 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
               </Tabs>
             </div>
 
-            <DialogFooter className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 w-full pt-3 border-t">
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                <span className="text-xs font-semibold text-muted-foreground">Documentos:</span>
+            <DialogFooter className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-between gap-3 w-full pt-3 border-t min-w-0">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
+                <span className="text-xs font-semibold text-muted-foreground shrink-0">Documentos:</span>
                 <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 sm:gap-2">
                   <Button variant="outline" size="sm" onClick={() => handleDescargarEstadoCuentaPdf(negociacionSeleccionada)} disabled={descargandoDoc === 'estado'} className="gap-1.5 text-xs h-8">
                     <DownloadSimple size={14} /> {descargandoDoc === 'estado' ? 'Descargando...' : 'Estado cuenta PDF'}
@@ -2370,7 +2365,7 @@ export function NegociacionesModule({ userSession }: { userSession?: { userData?
                   </Button>
                 </div>
               </div>
-              <Button onClick={() => setModalEstadoCuenta(false)} className="w-full sm:w-auto">Cerrar</Button>
+              <Button onClick={() => setModalEstadoCuenta(false)} className="w-full sm:w-auto shrink-0">Cerrar</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

@@ -81,6 +81,26 @@ class InmobiliarioReportingService
             COALESCE(SUM(descuento),0) as descuentos_otorgados
         ")->first();
 
+        $pagosCobroQuery = PagoTerreno::query()
+            ->join('negociaciones', 'negociaciones.id', '=', 'pago_terrenos.negociacion_id')
+            ->where('pago_terrenos.anulado', false)
+            ->whereNull('negociaciones.deleted_at')
+            ->where('negociaciones.estado', '!=', 'rescindida');
+
+        if ($fechaDesde) {
+            $pagosCobroQuery->whereDate('negociaciones.fecha_negociacion', '>=', $fechaDesde);
+        }
+        if ($fechaHasta) {
+            $pagosCobroQuery->whereDate('negociaciones.fecha_negociacion', '<=', $fechaHasta);
+        }
+
+        $cobrosAgg = $pagosCobroQuery->selectRaw("
+            COALESCE(SUM(pago_terrenos.monto_total), 0) as total_cobrado,
+            COALESCE(SUM(CASE WHEN negociaciones.tipo_negociacion = 'contado' THEN pago_terrenos.monto_total ELSE 0 END), 0) as cobrado_contado,
+            COALESCE(SUM(CASE WHEN negociaciones.tipo_negociacion != 'contado' AND pago_terrenos.tipo_pago = 'enganche' THEN pago_terrenos.monto_total ELSE 0 END), 0) as cobrado_enganches,
+            COALESCE(SUM(CASE WHEN negociaciones.tipo_negociacion != 'contado' AND pago_terrenos.tipo_pago != 'enganche' THEN pago_terrenos.monto_total ELSE 0 END), 0) as cobrado_cuotas
+        ")->first();
+
         $paginator = (clone $query)
             ->with(['comprador:id,nombres,apellidos,dpi', 'lote:id,codigo_unico,numero_lote,parcela_id', 'lote.parcela:id,finca_id,nombre_identificador', 'lote.parcela.finca:id,nombre,codigo'])
             ->orderByDesc('fecha_negociacion')
@@ -96,6 +116,10 @@ class InmobiliarioReportingService
             'monto_enganches_recaudados' => round((float) ($agg->monto_enganches_recaudados ?? 0), 2),
             'monto_total_financiado' => round((float) ($agg->monto_total_financiado ?? 0), 2),
             'descuentos_otorgados' => round((float) ($agg->descuentos_otorgados ?? 0), 2),
+            'total_cobrado' => round((float) ($cobrosAgg->total_cobrado ?? 0), 2),
+            'cobrado_contado' => round((float) ($cobrosAgg->cobrado_contado ?? 0), 2),
+            'cobrado_enganches' => round((float) ($cobrosAgg->cobrado_enganches ?? 0), 2),
+            'cobrado_cuotas' => round((float) ($cobrosAgg->cobrado_cuotas ?? 0), 2),
             'ventas' => array_values($paginator->items()),
             'meta' => [
                 'current_page' => $paginator->currentPage(),

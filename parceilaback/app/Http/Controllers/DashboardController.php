@@ -10,9 +10,17 @@ use App\Models\User;
 use App\Models\Negociacion;
 use App\Models\Lote;
 use App\Models\PagoTerreno;
+use App\Models\OtroGastoMovimiento;
+use App\Models\Financista;
+use App\Models\FinancistaPago;
+use App\Models\ComisionPago;
+use App\Models\Finca;
+use App\Models\FincaGastoUrbanizacion;
+use App\Models\MovimientoCaja;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
 use Carbon\Carbon;
 
 class DashboardController extends Controller
@@ -98,6 +106,103 @@ class DashboardController extends Controller
                     ->pluck('total', 'estado');
 
                 $creditosProximosVencer = 0;
+
+                // ── Resumen de Ingresos del sistema ──────────────────────────────
+                $ingresosContado = (float) PagoTerreno::query()
+                    ->join('negociaciones', 'negociaciones.id', '=', 'pago_terrenos.negociacion_id')
+                    ->where('pago_terrenos.anulado', false)
+                    ->whereNull('negociaciones.deleted_at')
+                    ->where('negociaciones.estado', '!=', 'rescindida')
+                    ->where('negociaciones.tipo_negociacion', 'contado')
+                    ->sum('pago_terrenos.monto_total');
+
+                $ingresosEnganchesCuotas = (float) PagoTerreno::query()
+                    ->join('negociaciones', 'negociaciones.id', '=', 'pago_terrenos.negociacion_id')
+                    ->where('pago_terrenos.anulado', false)
+                    ->whereNull('negociaciones.deleted_at')
+                    ->where('negociaciones.estado', '!=', 'rescindida')
+                    ->where('negociaciones.tipo_negociacion', '!=', 'contado')
+                    ->sum('pago_terrenos.monto_total');
+
+                $otrosIngresos = Schema::hasTable('otro_gasto_movimientos')
+                    ? (float) OtroGastoMovimiento::where('tipo', 'ingreso')->where('estado', 'aplicado')->sum('monto')
+                    : 0.0;
+
+                $ingresosFinanciamientos = Schema::hasTable('financistas')
+                    ? (float) Financista::sum('monto')
+                    : 0.0;
+
+                $otroMovIds = Schema::hasTable('otro_gasto_movimientos')
+                    ? OtroGastoMovimiento::whereNotNull('movimiento_caja_id')->pluck('movimiento_caja_id')->all()
+                    : [];
+
+                $otrosIngresosCaja = Schema::hasTable('movimiento_cajas')
+                    ? (float) MovimientoCaja::where('estado', 'aplicado')
+                        ->whereIn('tipo', ['ingreso', 'incremento'])
+                        ->when(!empty($otroMovIds), fn ($q) => $q->whereNotIn('id', $otroMovIds))
+                        ->where('concepto', 'not like', 'Inversión recibida%')
+                        ->sum('monto')
+                    : 0.0;
+
+                // ── Resumen de Egresos del sistema ───────────────────────────────
+                $egresosGastos = Schema::hasTable('otro_gasto_movimientos')
+                    ? (float) OtroGastoMovimiento::where('tipo', 'egreso')->where('estado', 'aplicado')->sum('monto')
+                    : 0.0;
+
+                $egresosComisiones = Schema::hasTable('comision_pagos')
+                    ? (float) ComisionPago::sum('monto')
+                    : 0.0;
+
+                $egresosFinanciamientos = Schema::hasTable('financista_pagos')
+                    ? (float) FinancistaPago::selectRaw('COALESCE(SUM(monto_capital + monto_interes + monto_mora), 0) as total')->value('total')
+                    : 0.0;
+
+                $egresosCompraFincas = 0.0;
+                if (Schema::hasTable('fincas')) {
+                    $fincasPagos = Finca::query()
+                        ->withSum('pagosCompra as pagado_estado', 'monto')
+                        ->withSum('cuotasCompra as pagado_cuotas', 'monto_pagado')
+                        ->get();
+                    foreach ($fincasPagos as $f) {
+                        $egresosCompraFincas += max((float) ($f->pagado_estado ?? 0), (float) ($f->pagado_cuotas ?? 0));
+                    }
+                }
+
+                $egresosUrbanizacion = Schema::hasTable('finca_gastos_urbanizacion')
+                    ? (float) FincaGastoUrbanizacion::sum('monto')
+                    : 0.0;
+
+                $otrosEgresosCaja = Schema::hasTable('movimiento_cajas')
+                    ? (float) MovimientoCaja::where('estado', 'aplicado')
+                        ->whereIn('tipo', ['egreso', 'retiro', 'gasto'])
+                        ->when(!empty($otroMovIds), fn ($q) => $q->whereNotIn('id', $otroMovIds))
+                        ->where('concepto', 'not like', 'Anulación%')
+                        ->where('concepto', 'not like', 'Pago financista%')
+                        ->where('concepto', 'not like', 'Pago comisión%')
+                        ->where('concepto', 'not like', 'Pago compra finca%')
+                        ->where('concepto', 'not like', 'Gasto urbanización%')
+                        ->sum('monto')
+                    : 0.0;
+
+                $resumenIngresos = [
+                    'ventas_contado' => round($ingresosContado, 2),
+                    'enganches_cuotas' => round($ingresosEnganchesCuotas, 2),
+                    'otros_ingresos' => round($otrosIngresos, 2),
+                    'financiamientos' => round($ingresosFinanciamientos, 2),
+                    'otros_ingresos_caja' => round($otrosIngresosCaja, 2),
+                ];
+                $totalIngresosSistema = round(array_sum($resumenIngresos), 2);
+
+                $resumenEgresos = [
+                    'gastos' => round($egresosGastos, 2),
+                    'pago_comisiones' => round($egresosComisiones, 2),
+                    'pago_financiamientos' => round($egresosFinanciamientos, 2),
+                    'compra_fincas' => round($egresosCompraFincas, 2),
+                    'gastos_urbanizacion' => round($egresosUrbanizacion, 2),
+                    'otros_egresos_caja' => round($otrosEgresosCaja, 2),
+                ];
+                $totalEgresosSistema = round(array_sum($resumenEgresos), 2);
+                $saldoNetoSistema = round($totalIngresosSistema - $totalEgresosSistema, 2);
             } else {
                 // Modo Empeños / Prendario (Legacy)
                 $creditosActivos = CreditoPrendario::whereIn('estado', [
@@ -181,6 +286,26 @@ class DashboardController extends Controller
                     'lotes_disponibles' => $lotesDisponibles ?? 0,
                     'lotes_reservados' => $lotesReservados ?? 0,
                     'lotes_vendidos' => $lotesVendidos ?? 0,
+
+                    // Resumen financiero global (Ingresos, Egresos y Saldo/Deuda)
+                    'total_ingresos' => $totalIngresosSistema ?? 0.0,
+                    'total_egresos' => $totalEgresosSistema ?? 0.0,
+                    'saldo_neto' => $saldoNetoSistema ?? 0.0,
+                    'resumen_ingresos' => $resumenIngresos ?? [
+                        'ventas_contado' => 0,
+                        'enganches_cuotas' => 0,
+                        'otros_ingresos' => 0,
+                        'financiamientos' => 0,
+                        'otros_ingresos_caja' => 0,
+                    ],
+                    'resumen_egresos' => $resumenEgresos ?? [
+                        'gastos' => 0,
+                        'pago_comisiones' => 0,
+                        'pago_financiamientos' => 0,
+                        'compra_fincas' => 0,
+                        'gastos_urbanizacion' => 0,
+                        'otros_egresos_caja' => 0,
+                    ],
 
                     // Estadísticas adicionales
                     'creditos_por_estado' => $creditosPorEstado,

@@ -38,7 +38,7 @@ const TasasInmobiliariasModule = lazy(() => import('./modules/tasas/TasasInmobil
 import { useEmpresaConfig, resolveLogoUrl } from '@/hooks/useEmpresaConfig'
 import { ChatbotHelper } from './ChatbotHelper'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Package, Wallet, Receipt, ChartBar, UserCircle, ClockCounterClockwise, CreditCard as CreditCardIcon, List, SignOut, Moon, Sun, Monitor, Lock, Storefront, Users, CurrencyDollar, Warning, PaintBrush, Handshake, TreeStructure, Chats, Compass, ShareNetwork } from '@phosphor-icons/react'
+import { Package, Wallet, Receipt, ChartBar, UserCircle, ClockCounterClockwise, CreditCard as CreditCardIcon, List, SignOut, Moon, Sun, Monitor, Lock, Storefront, Users, CurrencyDollar, Warning, PaintBrush, Handshake, TreeStructure, Chats, Compass, ShareNetwork, TrendUp, TrendDown, Scales } from '@phosphor-icons/react'
 import { useKV } from '@/hooks/use-kv'
 import { EVENTO_NAVEGAR_MODULO } from '@/hooks/use-navigate-module'
 import { Cliente, Credito } from '@/lib/types'
@@ -412,9 +412,6 @@ export function MainApp({ userSession, onLogout, onSessionUserRefresh }: MainApp
         }} />
       default:
         return <Dashboard
-          totalClientes={dashboardData?.total_clientes ?? 0}
-          creditosActivos={dashboardData?.creditos_activos ?? 0}
-          creditosVencidos={dashboardData?.creditos_vencidos ?? 0}
           totalPrestado={dashboardData?.total_prestado ?? 0}
           totalSaldo={dashboardData?.total_saldo ?? 0}
           totalRecuperado={dashboardData?.total_recuperado ?? 0}
@@ -422,6 +419,11 @@ export function MainApp({ userSession, onLogout, onSessionUserRefresh }: MainApp
           lotesDisponibles={dashboardData?.lotes_disponibles ?? 0}
           lotesReservados={dashboardData?.lotes_reservados ?? 0}
           lotesVendidos={dashboardData?.lotes_vendidos ?? 0}
+          totalIngresos={dashboardData?.total_ingresos ?? 0}
+          totalEgresos={dashboardData?.total_egresos ?? 0}
+          saldoNeto={dashboardData?.saldo_neto ?? 0}
+          resumenIngresos={dashboardData?.resumen_ingresos}
+          resumenEgresos={dashboardData?.resumen_egresos}
           cargando={cargandoDashboard}
           modoBienvenida={Boolean(dashboardData?.modo_bienvenida)}
           mensajeBienvenida={dashboardData?.mensaje_bienvenida}
@@ -830,28 +832,7 @@ function ModuloCargando() {
   )
 }
 
-function rangoVentas(tipo: 'mes' | 'anterior' | 'anio') {
-  const hoy = new Date()
-  const fmt = (fecha: Date) => {
-    const mes = String(fecha.getMonth() + 1).padStart(2, '0')
-    const dia = String(fecha.getDate()).padStart(2, '0')
-    return `${fecha.getFullYear()}-${mes}-${dia}`
-  }
-  const anio = hoy.getFullYear()
-  const mes = hoy.getMonth()
-  if (tipo === 'anterior') {
-    return { desde: fmt(new Date(anio, mes - 1, 1)), hasta: fmt(new Date(anio, mes, 0)) }
-  }
-  if (tipo === 'anio') {
-    return { desde: `${anio}-01-01`, hasta: `${anio}-12-31` }
-  }
-  return { desde: fmt(new Date(anio, mes, 1)), hasta: fmt(new Date(anio, mes + 1, 0)) }
-}
-
 function Dashboard({
-  totalClientes,
-  creditosActivos,
-  creditosVencidos,
   totalPrestado,
   totalSaldo,
   totalRecuperado,
@@ -859,13 +840,15 @@ function Dashboard({
   lotesDisponibles,
   lotesReservados,
   lotesVendidos,
+  totalIngresos = 0,
+  totalEgresos = 0,
+  saldoNeto = 0,
+  resumenIngresos,
+  resumenEgresos,
   cargando,
   modoBienvenida,
   mensajeBienvenida,
 }: {
-  totalClientes: number
-  creditosActivos: number
-  creditosVencidos: number
   totalPrestado: number
   totalSaldo: number
   totalRecuperado?: number
@@ -873,38 +856,16 @@ function Dashboard({
   lotesDisponibles?: number
   lotesReservados?: number
   lotesVendidos?: number
+  totalIngresos?: number
+  totalEgresos?: number
+  saldoNeto?: number
+  resumenIngresos?: DashboardData['resumen_ingresos']
+  resumenEgresos?: DashboardData['resumen_egresos']
   cargando?: boolean
   modoBienvenida?: boolean
   mensajeBienvenida?: string
 }) {
-  const [intervaloVentas, setIntervaloVentas] = useState<'mes' | 'anterior' | 'anio' | 'personalizado'>('mes')
-  const [ventasDesde, setVentasDesde] = useState('')
-  const [ventasHasta, setVentasHasta] = useState('')
-  const [totalVentas, setTotalVentas] = useState<{ monto: number; contratos: number } | null>(null)
-
-  useEffect(() => {
-    if (modoBienvenida) return
-    const rango = intervaloVentas === 'personalizado'
-      ? { desde: ventasDesde, hasta: ventasHasta }
-      : rangoVentas(intervaloVentas)
-    if (intervaloVentas === 'personalizado' && (!rango.desde || !rango.hasta)) return
-    const q = new URLSearchParams({ per_page: '1' })
-    if (rango.desde) q.set('fecha_desde', rango.desde)
-    if (rango.hasta) q.set('fecha_hasta', rango.hasta)
-    let vigente = true
-    api.get<any>(`/reportes-inmobiliarios/ventas?${q.toString()}`)
-      .then((res) => {
-        if (!vigente || !res.success || !res.data) return
-        setTotalVentas({
-          monto: Number(res.data.monto_total_ventas || 0),
-          contratos: Number(res.data.total_contratos || 0),
-        })
-      })
-      .catch(() => {
-        if (vigente) setTotalVentas(null)
-      })
-    return () => { vigente = false }
-  }, [intervaloVentas, ventasDesde, ventasHasta, modoBienvenida])
+  const esPositivo = saldoNeto >= 0
 
   if (modoBienvenida) {
     return (
@@ -942,19 +903,20 @@ function Dashboard({
         </p>
       </div>
 
-      {/* Stats cards con grid responsive */}
-      <ResponsiveGrid preset="stats">
+      {/* Stats cards principales (5 columnas en escritorio) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
         <StatCard
-          title="Compradores"
-          value={totalClientes}
-          icon={<Users size={16} />}
+          title="Total de Ingresos"
+          value={<MoneyDisplay amount={totalIngresos} size="lg" />}
+          icon={<TrendUp size={16} />}
+          variant="success"
           loading={cargando}
         />
         <StatCard
-          title="Ventas & Contratos"
-          value={creditosActivos}
-          icon={<Handshake size={16} />}
-          variant="success"
+          title="Total de Egresos"
+          value={<MoneyDisplay amount={totalEgresos} size="lg" />}
+          icon={<TrendDown size={16} />}
+          variant="danger"
           loading={cargando}
         />
         <StatCard
@@ -970,9 +932,16 @@ function Dashboard({
           icon={<CurrencyDollar size={16} />}
           loading={cargando}
         />
-      </ResponsiveGrid>
+        <StatCard
+          title={esPositivo ? 'SALDO' : 'DEUDA'}
+          value={<MoneyDisplay amount={Math.abs(saldoNeto)} size="lg" />}
+          icon={<Scales size={16} />}
+          variant={esPositivo ? 'success' : 'danger'}
+          loading={cargando}
+        />
+      </div>
 
-      {/* Cards de detalle con grid responsive */}
+      {/* Cards de detalle: Cartera y Lotes */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 md:gap-6">
         <Card>
           <CardHeader className="pb-2 sm:pb-3">
@@ -1019,51 +988,88 @@ function Dashboard({
         </Card>
       </div>
 
-      <Card>
-        <CardHeader className="pb-2 sm:pb-3">
-          <CardTitle className="text-sm sm:text-base md:text-lg">Total de ventas</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="flex flex-wrap gap-2">
-            {([
-              ['mes', 'Mes actual'],
-              ['anterior', 'Mes pasado'],
-              ['anio', 'Año completo'],
-              ['personalizado', 'Otro intervalo'],
-            ] as const).map(([id, etiqueta]) => (
-              <Button
-                key={id}
-                type="button"
-                size="sm"
-                variant={intervaloVentas === id ? 'default' : 'outline'}
-                onClick={() => setIntervaloVentas(id)}
-              >
-                {etiqueta}
-              </Button>
-            ))}
-          </div>
-          {intervaloVentas === 'personalizado' && (
-            <div className="flex flex-col sm:flex-row gap-2">
-              <label className="text-xs text-muted-foreground space-y-1">
-                <span className="block">Desde</span>
-                <input type="date" value={ventasDesde} onChange={(e) => setVentasDesde(e.target.value)} className="bg-background border rounded-lg px-2 py-1.5 text-sm text-foreground" />
-              </label>
-              <label className="text-xs text-muted-foreground space-y-1">
-                <span className="block">Hasta</span>
-                <input type="date" value={ventasHasta} onChange={(e) => setVentasHasta(e.target.value)} className="bg-background border rounded-lg px-2 py-1.5 text-sm text-foreground" />
-              </label>
+      {/* Cards de detalle: Resumen de Ingresos y Resumen de Egresos */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 md:gap-6">
+        <Card>
+          <CardHeader className="pb-2 sm:pb-3">
+            <CardTitle className="text-sm sm:text-base md:text-lg flex items-center gap-2">
+              <TrendUp size={18} className="text-emerald-600" />
+              Resumen de Ingresos
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 sm:space-y-3">
+            <div className="flex justify-between items-center text-xs sm:text-sm md:text-base">
+              <span className="text-muted-foreground">Ventas al Contado</span>
+              <MoneyDisplay amount={resumenIngresos?.ventas_contado ?? 0} />
             </div>
-          )}
-          <div>
-            <p className="text-2xl font-black">
-              Q{Number(totalVentas?.monto || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {(totalVentas?.contratos ?? 0) === 1 ? '1 contrato' : `${totalVentas?.contratos ?? 0} contratos`} en el intervalo
-            </p>
-          </div>
-        </CardContent>
-      </Card>
+            <div className="flex justify-between items-center text-xs sm:text-sm md:text-base">
+              <span className="text-muted-foreground">Enganches y Cuotas Recuperadas</span>
+              <MoneyDisplay amount={resumenIngresos?.enganches_cuotas ?? 0} />
+            </div>
+            <div className="flex justify-between items-center text-xs sm:text-sm md:text-base">
+              <span className="text-muted-foreground">Otros Ingresos</span>
+              <MoneyDisplay amount={resumenIngresos?.otros_ingresos ?? 0} />
+            </div>
+            <div className="flex justify-between items-center text-xs sm:text-sm md:text-base">
+              <span className="text-muted-foreground">Financiamientos</span>
+              <MoneyDisplay amount={resumenIngresos?.financiamientos ?? 0} />
+            </div>
+            {(resumenIngresos?.otros_ingresos_caja ?? 0) > 0 && (
+              <div className="flex justify-between items-center text-xs sm:text-sm md:text-base">
+                <span className="text-muted-foreground">Otros Ingresos en Caja</span>
+                <MoneyDisplay amount={resumenIngresos?.otros_ingresos_caja ?? 0} />
+              </div>
+            )}
+            <div className="flex justify-between items-center text-xs sm:text-sm md:text-base pt-2 border-t">
+              <span className="text-foreground font-semibold">Total Ingresos</span>
+              <MoneyDisplay amount={totalIngresos} className="font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2 sm:pb-3">
+            <CardTitle className="text-sm sm:text-base md:text-lg flex items-center gap-2">
+              <TrendDown size={18} className="text-red-600" />
+              Resumen de Egresos
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 sm:space-y-3">
+            <div className="flex justify-between items-center text-xs sm:text-sm md:text-base">
+              <span className="text-muted-foreground">Gastos / Otros Egresos</span>
+              <MoneyDisplay amount={resumenEgresos?.gastos ?? 0} />
+            </div>
+            <div className="flex justify-between items-center text-xs sm:text-sm md:text-base">
+              <span className="text-muted-foreground">Pago de Comisiones</span>
+              <MoneyDisplay amount={resumenEgresos?.pago_comisiones ?? 0} />
+            </div>
+            <div className="flex justify-between items-center text-xs sm:text-sm md:text-base">
+              <span className="text-muted-foreground">Pago de Financiamientos</span>
+              <MoneyDisplay amount={resumenEgresos?.pago_financiamientos ?? 0} />
+            </div>
+            <div className="flex justify-between items-center text-xs sm:text-sm md:text-base">
+              <span className="text-muted-foreground">Compra de Fincas</span>
+              <MoneyDisplay amount={resumenEgresos?.compra_fincas ?? 0} />
+            </div>
+            {(resumenEgresos?.gastos_urbanizacion ?? 0) > 0 && (
+              <div className="flex justify-between items-center text-xs sm:text-sm md:text-base">
+                <span className="text-muted-foreground">Gastos de Urbanización</span>
+                <MoneyDisplay amount={resumenEgresos?.gastos_urbanizacion ?? 0} />
+              </div>
+            )}
+            {(resumenEgresos?.otros_egresos_caja ?? 0) > 0 && (
+              <div className="flex justify-between items-center text-xs sm:text-sm md:text-base">
+                <span className="text-muted-foreground">Otros Egresos en Caja</span>
+                <MoneyDisplay amount={resumenEgresos?.otros_egresos_caja ?? 0} />
+              </div>
+            )}
+            <div className="flex justify-between items-center text-xs sm:text-sm md:text-base pt-2 border-t">
+              <span className="text-foreground font-semibold">Total Egresos</span>
+              <MoneyDisplay amount={totalEgresos} className="font-bold text-red-800 dark:text-red-300 bg-red-50 dark:bg-red-950/50 px-2 py-0.5 rounded border border-red-200 dark:border-red-800" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
 
       {/* Chatbot Helper moved to MainApp level */}
     </div>

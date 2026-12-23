@@ -1448,6 +1448,24 @@ export interface DashboardData {
   lotes_disponibles?: number
   lotes_reservados?: number
   lotes_vendidos?: number
+  total_ingresos?: number
+  total_egresos?: number
+  saldo_neto?: number
+  resumen_ingresos?: {
+    ventas_contado: number
+    enganches_cuotas: number
+    otros_ingresos: number
+    financiamientos: number
+    otros_ingresos_caja?: number
+  }
+  resumen_egresos?: {
+    gastos: number
+    pago_comisiones: number
+    pago_financiamientos: number
+    compra_fincas: number
+    gastos_urbanizacion?: number
+    otros_egresos_caja?: number
+  }
   creditos_por_estado: Record<string, number>
   ventas_mes_actual: number
   prendas_en_inventario: number

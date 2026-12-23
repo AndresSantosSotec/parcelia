@@ -6,20 +6,38 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Badge } from '@/components/ui/badge'
 import { 
   ChartBar, Printer, TreeStructure, Handshake, CurrencyDollar, 
-  Wallet, CheckCircle, Warning, Clock, Receipt, ArrowsClockwise 
+  Wallet, CheckCircle, Receipt, ArrowsClockwise,
+  TrendUp, Buildings, Users, Bank
 } from '@phosphor-icons/react'
 import { format } from 'date-fns'
-import { api } from '@/lib/api'
+import { api, comisionistaService, financistaService, type ComisionItem, type ComisionistaItem, type FinancistaItem } from '@/lib/api'
+import { otrosGastosService } from '@/services/otrosGastos.service'
+import type { OtroGastoMovimiento } from '@/types/otrosGastos.types'
 import { toast } from 'sonner'
+import {
+  ReporteOtrosIngresosSection,
+  ReporteComprasFincasSection,
+  ReporteComisionistasSection,
+  ReporteFinanciamientosSection,
+  type CompraFincaReporteItem,
+} from './ReportesSeccionesExtra'
+
+type SeccionReporte = 'ventas' | 'otros_ingresos' | 'compras_fincas' | 'comisionistas' | 'financiamientos'
 
 export function ReportesModule() {
   const [cargando, setCargando] = useState(true)
+  const [seccionActiva, setSeccionActiva] = useState<SeccionReporte>('ventas')
 
   // Datos reales desde Laravel
   const [inventario, setInventario] = useState<any>(null)
   const [ventas, setVentas] = useState<any>(null)
   const [cobranza, setCobranza] = useState<any>(null)
   const [ingresosHoy, setIngresosHoy] = useState<any>(null)
+  const [otrosMovimientos, setOtrosMovimientos] = useState<OtroGastoMovimiento[]>([])
+  const [comprasFincas, setComprasFincas] = useState<CompraFincaReporteItem[]>([])
+  const [comisionistas, setComisionistas] = useState<ComisionistaItem[]>([])
+  const [comisiones, setComisiones] = useState<ComisionItem[]>([])
+  const [financistas, setFinancistas] = useState<FinancistaItem[]>([])
   const [fechaDesde, setFechaDesde] = useState('')
   const [fechaHasta, setFechaHasta] = useState('')
 
@@ -42,17 +60,37 @@ export function ReportesModule() {
   const cargarReportes = async () => {
     setCargando(true)
     try {
-      const [resInv, resVen, resCob, resIng] = await Promise.all([
+      const [
+        resInv,
+        resVen,
+        resCob,
+        resIng,
+        resOtros,
+        resFincas,
+        resComisionistas,
+        resComisiones,
+        resFinancistas,
+      ] = await Promise.all([
         api.get<any>('/reportes-inmobiliarios/inventario?per_page=500').catch(() => null),
         api.get<any>(queryVentas()).catch(() => null),
         api.get<any>('/reportes-inmobiliarios/cobranza?per_page=500').catch(() => null),
         api.get<any>('/reportes-inmobiliarios/ingresos-diarios').catch(() => null),
+        otrosGastosService.listarMovimientos({ all: true }).catch(() => null),
+        api.get<CompraFincaReporteItem[]>('/compras-fincas').catch(() => null),
+        comisionistaService.listar().catch(() => null),
+        comisionistaService.comisiones().catch(() => null),
+        financistaService.listar().catch(() => null),
       ])
 
       if (resInv?.success) setInventario(resInv.data)
       if (resVen?.success) setVentas(resVen.data)
       if (resCob?.success) setCobranza(resCob.data)
       if (resIng?.success) setIngresosHoy(resIng.data)
+      if (resOtros?.success && Array.isArray(resOtros.data)) setOtrosMovimientos(resOtros.data)
+      if (resFincas?.success && Array.isArray(resFincas.data)) setComprasFincas(resFincas.data)
+      if (resComisionistas?.success && Array.isArray(resComisionistas.data)) setComisionistas(resComisionistas.data)
+      if (resComisiones?.success && Array.isArray(resComisiones.data)) setComisiones(resComisiones.data)
+      if (resFinancistas?.success && Array.isArray(resFinancistas.data)) setFinancistas(resFinancistas.data)
     } catch (e) {
       console.error(e)
       toast.error('Error al cargar datos reales de reportes')
@@ -99,8 +137,80 @@ export function ReportesModule() {
         </div>
       </div>
 
+      {/* Navegación principal de secciones de reportes */}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant={seccionActiva === 'ventas' ? 'default' : 'outline'}
+          onClick={() => setSeccionActiva('ventas')}
+          className={`gap-2 rounded-xl ${seccionActiva === 'ventas' ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm' : 'bg-card'}`}
+        >
+          <Handshake size={16} />
+          Ventas y Contratos
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant={seccionActiva === 'otros_ingresos' ? 'default' : 'outline'}
+          onClick={() => setSeccionActiva('otros_ingresos')}
+          className={`gap-2 rounded-xl ${seccionActiva === 'otros_ingresos' ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm' : 'bg-card'}`}
+        >
+          <TrendUp size={16} />
+          Otros Ingresos
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant={seccionActiva === 'compras_fincas' ? 'default' : 'outline'}
+          onClick={() => setSeccionActiva('compras_fincas')}
+          className={`gap-2 rounded-xl ${seccionActiva === 'compras_fincas' ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm' : 'bg-card'}`}
+        >
+          <Buildings size={16} />
+          Compras/Fincas
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant={seccionActiva === 'comisionistas' ? 'default' : 'outline'}
+          onClick={() => setSeccionActiva('comisionistas')}
+          className={`gap-2 rounded-xl ${seccionActiva === 'comisionistas' ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm' : 'bg-card'}`}
+        >
+          <Users size={16} />
+          Comisionistas
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant={seccionActiva === 'financiamientos' ? 'default' : 'outline'}
+          onClick={() => setSeccionActiva('financiamientos')}
+          className={`gap-2 rounded-xl ${seccionActiva === 'financiamientos' ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm' : 'bg-card'}`}
+        >
+          <Bank size={16} />
+          Financiamientos
+        </Button>
+      </div>
+
+      {seccionActiva === 'otros_ingresos' && (
+        <ReporteOtrosIngresosSection movimientos={otrosMovimientos} cargando={cargando} />
+      )}
+
+      {seccionActiva === 'compras_fincas' && (
+        <ReporteComprasFincasSection fincas={comprasFincas} cargando={cargando} />
+      )}
+
+      {seccionActiva === 'comisionistas' && (
+        <ReporteComisionistasSection comisionistas={comisionistas} comisiones={comisiones} cargando={cargando} />
+      )}
+
+      {seccionActiva === 'financiamientos' && (
+        <ReporteFinanciamientosSection financistas={financistas} cargando={cargando} />
+      )}
+
+      {seccionActiva === 'ventas' && (
+      <>
       {/* Tarjetas Resumen */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <Card className="border-border/80 shadow-sm">
           <CardHeader className="pb-2">
             <CardTitle className="text-xs font-semibold text-muted-foreground uppercase flex items-center gap-2">
@@ -109,7 +219,7 @@ export function ReportesModule() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-black text-foreground">
+            <div className="text-2xl xl:text-3xl font-black text-foreground">
               {inventario?.disponibles ?? 0}
               <span className="text-sm font-normal text-muted-foreground ml-2">/ {inventario?.total_lotes ?? 0} total</span>
             </div>
@@ -127,7 +237,7 @@ export function ReportesModule() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-black text-foreground">
+            <div className="text-2xl xl:text-3xl font-black text-foreground">
               Q{Number(ventas?.monto_total_ventas || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
             <p className="text-xs text-muted-foreground mt-1">
@@ -135,6 +245,26 @@ export function ReportesModule() {
             </p>
             <p className="text-[11px] text-muted-foreground mt-0.5">
               Contado: Q{Number(ventas?.monto_contado || 0).toLocaleString('es-GT', { minimumFractionDigits: 2 })} · Plazo: Q{Number(ventas?.monto_credito || 0).toLocaleString('es-GT', { minimumFractionDigits: 2 })}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="border-emerald-500/30 bg-emerald-500/5 shadow-sm">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 uppercase flex items-center gap-2">
+              <CheckCircle size={16} className="text-emerald-600" />
+              Total Cobrado
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl xl:text-3xl font-black text-emerald-700 dark:text-emerald-400">
+              Q{Number(ventas?.total_cobrado ?? 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </div>
+            <p className="text-[11px] text-muted-foreground mt-1">
+              Contado: Q{Number(ventas?.cobrado_contado ?? 0).toLocaleString('es-GT', { minimumFractionDigits: 2 })} · Enganches: Q{Number(ventas?.cobrado_enganches ?? 0).toLocaleString('es-GT', { minimumFractionDigits: 2 })}
+            </p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">
+              Cuotas recuperadas: Q{Number(ventas?.cobrado_cuotas ?? 0).toLocaleString('es-GT', { minimumFractionDigits: 2 })}
             </p>
           </CardContent>
         </Card>
@@ -147,7 +277,7 @@ export function ReportesModule() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-black text-amber-600">
+            <div className="text-2xl xl:text-3xl font-black text-amber-600">
               Q{Number(cobranza?.saldo_cartera_capital || 0).toLocaleString('es-GT', { maximumFractionDigits: 0 })}
             </div>
             <p className="text-xs text-muted-foreground mt-1">
@@ -164,7 +294,7 @@ export function ReportesModule() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-black text-emerald-600">
+            <div className="text-2xl xl:text-3xl font-black text-emerald-600">
               Q{Number(ingresosHoy?.total_ingresos || 0).toLocaleString('es-GT', { maximumFractionDigits: 0 })}
             </div>
             <p className="text-xs text-muted-foreground mt-1">
@@ -514,6 +644,8 @@ export function ReportesModule() {
           </Card>
         </TabsContent>
       </Tabs>
+      </>
+      )}
     </div>
   )
 }

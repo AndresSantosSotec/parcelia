@@ -1,8 +1,18 @@
-import { ComponentProps } from "react"
+import { ComponentProps, useEffect, useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
 
 function Input({ className, type, ...props }: ComponentProps<"input">) {
+  const isControlledNumber = type === "number" && props.value !== undefined
+  const [numberDraft, setNumberDraft] = useState(() => String(props.value ?? ""))
+  const numberFocused = useRef(false)
+
+  useEffect(() => {
+    if (isControlledNumber && !numberFocused.current) {
+      setNumberDraft(String(props.value ?? ""))
+    }
+  }, [isControlledNumber, props.value])
+
   return (
     <input
       type={type}
@@ -14,6 +24,23 @@ function Input({ className, type, ...props }: ComponentProps<"input">) {
         className
       )}
       {...props}
+      value={isControlledNumber ? numberDraft : props.value}
+      onFocus={(event) => {
+        if (isControlledNumber) {
+          numberFocused.current = true
+          setNumberDraft(String(props.value ?? ""))
+        }
+        props.onFocus?.(event)
+      }}
+      onChange={(event) => {
+        if (isControlledNumber) setNumberDraft(event.target.value)
+        props.onChange?.(event)
+      }}
+      onBlur={(event) => {
+        numberFocused.current = false
+        if (isControlledNumber) setNumberDraft(String(props.value ?? ""))
+        props.onBlur?.(event)
+      }}
     />
   )
 }
